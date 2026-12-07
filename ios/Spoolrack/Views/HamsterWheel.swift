@@ -92,6 +92,9 @@ struct StartPrintView: View {
             Form {
                 Section {
                     TextField("Job name (optional)", text: $name)
+                    ScreenshotImportButton { r in
+                        if let secs = r.seconds { hours = min(99, secs / 3600); minutes = min(55, ((secs % 3600) / 60 / 5) * 5) }
+                    }
                 }
                 Section {
                     Stepper("Hours: \(hours)", value: $hours, in: 0...99)

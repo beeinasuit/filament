@@ -361,3 +361,25 @@ final class PrintTimerTests: XCTestCase {
     }
 }
 
+final class ScreenshotReaderTests: XCTestCase {
+    func testSlicerSummary() {
+        let r = ScreenshotReader.parse(["Layer height 0.2mm", "Estimated time: 1h 23m 4s", "Filament: 12.34 g", "PLA 5,6g", "Total: 17.9 g", "Weight 1.2 kg"])
+        XCTAssertEqual(r.seconds, 4984)
+        XCTAssertEqual(r.grams, [12.34, 5.6])
+        XCTAssertEqual(r.totalGrams, 17.9)
+        XCTAssertEqual(r.filamentGrams, [12.34, 5.6])
+    }
+    func testClockAndWords() {
+        XCTAssertEqual(ScreenshotReader.seconds(in: "Print time 02:14:33"), 8073)
+        XCTAssertEqual(ScreenshotReader.seconds(in: "Total time 3 hr 5 min"), 11100)
+        XCTAssertEqual(ScreenshotReader.seconds(in: "15 min"), 900)
+        XCTAssertNil(ScreenshotReader.seconds(in: "Layer height 0.2mm"))
+        XCTAssertNil(ScreenshotReader.seconds(in: "Nozzle 220C"))
+    }
+    func testTotalOnlyFallsBack() {
+        let r = ScreenshotReader.parse(["Total filament 45.6 g"])
+        XCTAssertEqual(r.filamentGrams, [45.6])
+        XCTAssertTrue(ScreenshotReader.parse(["Hello"]).isEmpty)
+    }
+}
+

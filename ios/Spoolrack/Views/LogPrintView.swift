@@ -35,6 +35,14 @@ struct LogPrintView: View {
                     TextField("Job name (optional)", text: $name)
                 } footer: { Text("Named jobs are listed on a spool's headstone in the graveyard once it's retired.") }
                 Section {
+                    ScreenshotImportButton { r in
+                        if let secs = r.seconds { minutes = String(max(1, (secs + 30) / 60)) }
+                        let g = r.filamentGrams
+                        if !g.isEmpty {
+                            let new = g.map { Line(spoolID: nil, grams: String(format: "%g", ($0 * 10).rounded() / 10)) }
+                            if lines.allSatisfy({ $0.spoolID == nil && $0.grams.isEmpty }) { lines = new } else { lines += new }
+                        }
+                    }
                     HStack {
                         Text("Print time (minutes)")
                         Spacer()
