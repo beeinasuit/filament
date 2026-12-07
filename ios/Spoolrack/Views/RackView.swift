@@ -24,6 +24,7 @@ struct RackView: View {
     @Environment(\.colorScheme) private var scheme
     @State private var query = ""
     @State private var material: String?
+    @State private var brand: String?
     @State private var sort: RackSort = .rainbow
     @State private var lowOnly = false
     @State private var route: Route?
@@ -33,11 +34,13 @@ struct RackView: View {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         let list = store.spools.filter { s in
             (material == nil || s.material == material)
+            && (brand == nil || s.brand == brand)
             && (!lowOnly || store.isLow(s))
             && (q.isEmpty || [s.brand, s.line, s.color, s.material, s.location, s.notes].joined(separator: " ").lowercased().contains(q))
         }
-        return sort.sorted(list)
+        return list
     }
+    private var sections: [RackSection] { RackGrouping.sections(visible, by: store.settings.rackGroup, sort: sort) }
 
     var body: some View {
         NavigationStack {
@@ -46,14 +49,20 @@ struct RackView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 26) {
                         StatsHeader()
+                        RackControls(material: $material, brand: $brand, lowOnly: $lowOnly)
                         AMSStrip(route: $route)
                         if store.spools.isEmpty {
                             EmptyRack(route: $route)
                         } else if visible.isEmpty {
                             Text("No spools match.").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 40)
                         } else {
-                            ForEach(rows(perRow: perRow)) { row in
-                                RackRow(spools: row.spools, route: $route)
+                            ForEach(sections) { section in
+                                VStack(alignment: .leading, spacing: 26) {
+                                    if !section.title.isEmpty { RackHeader(section: section, group: store.settings.rackGroup) }
+                                    ForEach(rows(section.spools, perRow: perRow)) { row in
+                                        RackRow(spools: row.spools, route: $route)
+                                    }
+                                }
                             }
                         }
                         WishStrip(route: $route)
@@ -72,9 +81,16 @@ struct RackView: View {
                         .accessibilityLabel("Scan NFC tag")
                     Menu {
                         Picker("Sort", selection: $sort) { ForEach(RackSort.allCases) { Text($0.rawValue).tag($0) } }
+                        Picker("Racks", selection: Binding(get: { store.settings.rackGroup }, set: { store.settings.rackGroup = $0; store.save() })) {
+                            ForEach(RackGroup.allCases) { Text($0 == .single ? "One rack" : "Racks by \($0.rawValue.lowercased())").tag($0) }
+                        }
                         Picker("Type", selection: $material) {
                             Text("All types").tag(String?.none)
                             ForEach(store.materials, id: \.self) { Text($0).tag(String?.some($0)) }
+                        }
+                        Picker("Brand", selection: $brand) {
+                            Text("All brands").tag(String?.none)
+                            ForEach(store.brands, id: \.self) { Text($0).tag(String?.some($0)) }
                         }
                         Toggle("Low stock only", isOn: $lowOnly)
                         Toggle("Show grams", isOn: Binding(get: { store.settings.showGrams }, set: { store.settings.showGrams = $0; store.save() }))
@@ -100,8 +116,7 @@ struct RackView: View {
 
     // MARK: Pieces
     private struct Row: Identifiable { let id: UUID; let spools: [Spool] }
-    private func rows(perRow: Int) -> [Row] {
-        let list = visible
+    private func rows(_ list: [Spool], perRow: Int) -> [Row] {
         return stride(from: 0, to: list.count, by: perRow).map { i in
             let chunk = Array(list[i..<min(i + perRow, list.count)])
             return Row(id: chunk[0].id, spools: chunk)
@@ -159,6 +174,56 @@ struct RackView: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - Rack controls and headers
+/// "Racks by" picker plus chips for any filter that's on.
+struct RackControls: View {
+    @Environment(Store.self) private var store
+    @Binding var material: String?
+    @Binding var brand: String?
+    @Binding var lowOnly: Bool
+
+    var body: some View {
+        VStack(spacing: 10) {
+            Picker("Racks", selection: Binding(get: { store.settings.rackGroup }, set: { store.settings.rackGroup = $0; store.save() })) {
+                ForEach(RackGroup.allCases) { Text($0.rawValue).tag($0) }
+            }.pickerStyle(.segmented)
+            if material != nil || brand != nil || lowOnly {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        if let m = material { chip(m) { material = nil } }
+                        if let b = brand { chip(b) { brand = nil } }
+                        if lowOnly { chip("Low stock") { lowOnly = false } }
+                    }
+                }
+            }
+        }
+    }
+    private func chip(_ t: String, clear: @escaping () -> Void) -> some View {
+        Button(action: clear) {
+            HStack(spacing: 4) { Text(t); Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+                .font(.footnote.weight(.medium)).padding(.horizontal, 10).padding(.vertical, 6)
+                .background(.thinMaterial, in: Capsule())
+        }.buttonStyle(.plain)
+    }
+}
+
+struct RackHeader: View {
+    let section: RackSection
+    let group: RackGroup
+    var body: some View {
+        HStack(spacing: 8) {
+            if group == .color, let f = ColorFamily(rawValue: section.title) {
+                Circle().fill(Color(hex: f.swatchHex)).frame(width: 12, height: 12).overlay(Circle().stroke(.primary.opacity(0.25), lineWidth: 0.5))
+            }
+            Text(section.title).font(.headline)
+            Text("\(section.spools.count) · \(Grams.format(section.spools.reduce(0) { $0 + $1.remainingG }))")
+                .font(.caption).foregroundStyle(.secondary)
+            Spacer()
+        }
+        .accessibilityAddTraits(.isHeader)
     }
 }
 

@@ -115,11 +115,18 @@ enum SpoolStyle: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// How the rack is split into separate racks.
+enum RackGroup: String, Codable, CaseIterable, Identifiable {
+    case single = "Single", color = "Color", brand = "Brand", type = "Type"
+    var id: String { rawValue }
+}
+
 struct Settings: Codable, Hashable {
     var lowThresholdG: Double = 150
     var amsUnits = 1
     var showGrams = false
     var spoolStyle: SpoolStyle = .white
+    var rackGroup: RackGroup = .single
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -128,6 +135,7 @@ struct Settings: Codable, Hashable {
         amsUnits = try c.decodeIfPresent(Int.self, forKey: .amsUnits) ?? 1
         showGrams = try c.decodeIfPresent(Bool.self, forKey: .showGrams) ?? false
         spoolStyle = try c.decodeIfPresent(SpoolStyle.self, forKey: .spoolStyle) ?? .white
+        rackGroup = try c.decodeIfPresent(RackGroup.self, forKey: .rackGroup) ?? .single
     }
 }
 

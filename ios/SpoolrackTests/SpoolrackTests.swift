@@ -88,3 +88,25 @@ final class SpoolStyleTests: XCTestCase {
         XCTAssertEqual(SpoolStyle.cardboard.alternateIconName, "AppIconCardboard")
     }
 }
+
+final class RackGroupingTests: XCTestCase {
+    private func mk(_ brand: String, _ material: String, _ hex: String) -> Spool {
+        var s = Spool(); s.brand = brand; s.material = material; s.hex = hex; return s
+    }
+    func testGroupByBrandPutsNoBrandLast() {
+        let list = [mk("", "PLA", "#d93a3a"), mk("Polymaker", "PLA", "#2f6fe0"), mk("Anycubic", "PETG", "#1b1b1d")]
+        XCTAssertEqual(RackGrouping.sections(list, by: .brand, sort: .rainbow).map(\.title), ["Anycubic", "Polymaker", "No brand"])
+    }
+    func testGroupByTypeFollowsMaterialOrder() {
+        let list = [mk("A", "TPU", "#888888"), mk("A", "PETG", "#888888"), mk("A", "PLA", "#888888")]
+        XCTAssertEqual(RackGrouping.sections(list, by: .type, sort: .rainbow).map(\.title), ["PLA", "PETG", "TPU"])
+    }
+    func testGroupByColorFollowsRainbow() {
+        let list = [mk("A", "PLA", "#1b1b1d"), mk("A", "PLA", "#2f6fe0"), mk("A", "PLA", "#d93a3a")]
+        XCTAssertEqual(RackGrouping.sections(list, by: .color, sort: .rainbow).map(\.title), ["Red", "Blue", "Black"])
+    }
+    func testSingleKeepsEverythingInOneRack() {
+        let s = RackGrouping.sections([mk("A", "PLA", "#888888"), mk("B", "ABS", "#888888")], by: .single, sort: .rainbow)
+        XCTAssertEqual(s.count, 1); XCTAssertEqual(s[0].spools.count, 2)
+    }
+}
