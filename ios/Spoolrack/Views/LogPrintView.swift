@@ -65,7 +65,7 @@ struct HistoryView: View {
     var body: some View {
         NavigationStack {
             List {
-                if store.prints.isEmpty { ContentUnavailableView("No prints logged yet", systemImage: "clock") }
+                if store.prints.isEmpty { ContentUnavailableView("No prints logged yet", systemImage: "clock", description: Text(store.settings.graveyardRetention == .none ? "History isn't kept. Change this in Settings." : "")) }
                 ForEach(store.prints.sorted { $0.at > $1.at }) { p in
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {

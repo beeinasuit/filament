@@ -214,3 +214,27 @@ final class RetentionTests: XCTestCase {
         XCTAssertNil(s.jobs)
     }
 }
+
+final class PrintLogRetentionTests: XCTestCase {
+    @MainActor func testPrintLogPrunedButJobNamesStayOnSpool() {
+        let store = Store(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("p-\(UUID()).json"))
+        let s = Spool(); store.add([s])
+        var old = PrintEntry(name: "Old job"); old.at = Calendar.current.date(byAdding: .month, value: -8, to: Date())!
+        old.items = [PrintItem(spoolID: s.id, grams: 50, label: "x", hex: "#888888")]
+        store.prints = [old]
+        store.logUsage(name: "New job", items: [(s.id, 10)])
+        XCTAssertEqual(store.printLoss(under: .sixMonths), 1)
+        store.settings.graveyardRetention = .sixMonths
+        store.pruneHistory()
+        XCTAssertEqual(store.prints.map(\.name), ["New job"])
+        XCTAssertEqual(store.jobs(for: s.id).map(\.name), ["New job"])
+    }
+    @MainActor func testDontKeepStillUpdatesSpoolButLeavesNoLog() {
+        let store = Store(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("p-\(UUID()).json"))
+        let s = Spool(); store.add([s])
+        store.settings.graveyardRetention = .none
+        store.logUsage(name: "Benchy", items: [(s.id, 15)])
+        XCTAssertTrue(store.prints.isEmpty)
+        XCTAssertEqual(store.spool(s.id)?.remainingG, 985)
+    }
+}

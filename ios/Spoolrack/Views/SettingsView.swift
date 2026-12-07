@@ -62,18 +62,18 @@ struct SettingsView: View {
                             Text("\(store.graveyard.count)").foregroundStyle(.secondary)
                         }
                     }
-                    Picker("Keep graveyard for", selection: Binding(
+                    Picker("Keep history for", selection: Binding(
                         get: { store.settings.graveyardRetention },
                         set: { new in
-                            if store.graveyardLoss(under: new) > 0 { pendingRetention = new }
-                            else { store.settings.graveyardRetention = new; store.pruneGraveyard(); store.save() }
+                            if store.graveyardLoss(under: new) + store.printLoss(under: new) > 0 { pendingRetention = new }
+                            else { store.settings.graveyardRetention = new; store.pruneHistory(); store.save() }
                         })) {
                         ForEach(Retention.allCases) { Text($0.label).tag($0) }
                     }
                 } footer: {
                     Text(store.settings.graveyardRetention == .none
-                         ? "Retired spools are deleted right away. Nothing is kept."
-                         : "Finished spools rest here. Older ones are removed after this long. Job names live on each spool, so they're kept for as long as it is.")
+                         ? "Retired spools and print log entries are deleted right away. Nothing is kept."
+                         : "Applies to the graveyard and the print log. Older entries are removed after this long. Job names live on each spool, so they're kept for as long as it is.")
                 }
                 Section("Backup") {
                     if let exportURL { ShareLink("Export backup", item: exportURL) }
@@ -112,11 +112,11 @@ struct SettingsView: View {
                 isPresented: Binding(get: { pendingRetention != nil }, set: { if !$0 { pendingRetention = nil } }),
                 titleVisibility: .visible) {
                 Button("Delete and keep \(pendingRetention?.label.lowercased() ?? "")", role: .destructive) {
-                    if let r = pendingRetention { store.settings.graveyardRetention = r; store.pruneGraveyard(); store.save() }
+                    if let r = pendingRetention { store.settings.graveyardRetention = r; store.pruneHistory(); store.save() }
                     pendingRetention = nil
                 }
                 Button("Cancel", role: .cancel) { pendingRetention = nil }
-            } message: { Text("Spools retired longer ago than that are removed for good. This can't be undone.") }
+            } message: { Text("Anything older than that is removed for good. This can't be undone.") }
             .confirmationDialog("Delete every spool, print and wish?", isPresented: $confirmClear, titleVisibility: .visible) {
                 Button("Delete all", role: .destructive) { store.apply(Snapshot(settings: store.settings)); store.save() }
             }
@@ -126,8 +126,14 @@ struct SettingsView: View {
         }
     }
 
-    private var pendingLoss: Int { pendingRetention.map { store.graveyardLoss(under: $0) } ?? 0 }
-    private var pendingTitle: String { "Delete \(pendingLoss) spool\(pendingLoss == 1 ? "" : "s") from the graveyard?" }
+    private var pendingSpools: Int { pendingRetention.map { store.graveyardLoss(under: $0) } ?? 0 }
+    private var pendingPrints: Int { pendingRetention.map { store.printLoss(under: $0) } ?? 0 }
+    private var pendingTitle: String {
+        var parts: [String] = []
+        if pendingSpools > 0 { parts.append("\(pendingSpools) graveyard spool\(pendingSpools == 1 ? "" : "s")") }
+        if pendingPrints > 0 { parts.append("\(pendingPrints) logged print\(pendingPrints == 1 ? "" : "s")") }
+        return "Delete " + parts.joined(separator: " and ") + "?"
+    }
 
     private func merge(_ p: Snapshot) {
         func mergeByID<T: Identifiable>(_ old: [T], _ new: [T]) -> [T] where T.ID == UUID {

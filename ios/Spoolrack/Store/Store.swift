@@ -25,7 +25,7 @@ final class Store {
               let snap = try? Self.decoder.decode(Snapshot.self, from: data) else { return }
         apply(snap)
         backfillJobs()
-        pruneGraveyard()
+        pruneHistory()
     }
     func save() {
         guard let data = try? Self.encoder.encode(snapshot) else { return }
@@ -103,6 +103,22 @@ final class Store {
         if spools.count != before { save() }
         return before - spools.count
     }
+    /// Deletes logged prints older than the retention setting allows. Job names stay on their spools.
+    @discardableResult
+    func prunePrints(now: Date = Date()) -> Int {
+        guard let cutoff = settings.graveyardRetention.cutoff(from: now) else { return 0 }
+        let before = prints.count
+        prints.removeAll { $0.at < cutoff }
+        if prints.count != before { save() }
+        return before - prints.count
+    }
+    /// Applies the retention setting to both the graveyard and the print log.
+    func pruneHistory(now: Date = Date()) { pruneGraveyard(now: now); prunePrints(now: now) }
+    /// How many logged prints a different retention setting would delete.
+    func printLoss(under retention: Retention, now: Date = Date()) -> Int {
+        guard let cutoff = retention.cutoff(from: now) else { return 0 }
+        return prints.filter { $0.at < cutoff }.count
+    }
     /// How many graveyard spools a different retention setting would delete.
     func graveyardLoss(under retention: Retention, now: Date = Date()) -> Int {
         guard let cutoff = retention.cutoff(from: now) else { return 0 }
@@ -154,6 +170,7 @@ final class Store {
         entry.cost = (entry.cost * 100).rounded() / 100
         prints.append(entry)
         save()
+        prunePrints()   // with "Don't keep", the log entry goes right after the spools are updated
         return entry
     }
 
