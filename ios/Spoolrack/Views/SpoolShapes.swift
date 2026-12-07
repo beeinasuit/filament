@@ -8,7 +8,7 @@ struct SpoolSlab: View {
     var low = false
     var showGrams = false
 
-    static let width: CGFloat = 26
+    static let width: CGFloat = 35
     static let gap: CGFloat = 4
     static let height: CGFloat = 112
     static var slot: CGFloat { width + gap }
