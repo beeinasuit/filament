@@ -30,6 +30,8 @@ struct RackView: View {
     @State private var lowOnly = false
     @State private var route: Route?
     @State private var alertMessage: String?
+    @State private var namingView = false
+    @State private var newViewName = ""
 
     private var visible: [Spool] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
@@ -42,6 +44,18 @@ struct RackView: View {
         }
         return list
     }
+    private var activeViewID: UUID? {
+        store.savedViews.first { $0.matches(material: material, brand: brand, colorFamily: colorFamily, lowOnly: lowOnly, group: store.settings.rackGroup, sort: sort) }?.id
+    }
+    private func applyView(_ v: SavedView) {
+        material = v.material; brand = v.brand; colorFamily = v.colorFamily; lowOnly = v.lowOnly; sort = v.sort
+        store.settings.rackGroup = v.group; store.save()
+    }
+    private func saveCurrentView() {
+        store.saveView(SavedView(name: newViewName, material: material, brand: brand, colorFamily: colorFamily,
+                                 lowOnly: lowOnly, group: store.settings.rackGroup, sort: sort))
+        newViewName = ""
+    }
     private var sections: [RackSection] { RackGrouping.sections(visible, by: store.settings.rackGroup, sort: sort) }
 
     var body: some View {
@@ -51,7 +65,7 @@ struct RackView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 26) {
                         StatsHeader()
-                        RackControls(material: $material, brand: $brand, colorFamily: $colorFamily, lowOnly: $lowOnly)
+                        RackControls(material: $material, brand: $brand, colorFamily: $colorFamily, lowOnly: $lowOnly, activeViewID: activeViewID, apply: applyView)
                         AMSStrip(route: $route)
                         if store.spools.isEmpty {
                             EmptyRack(route: $route)
@@ -74,6 +88,11 @@ struct RackView: View {
                     .padding(.bottom, 110)
                 }
             }
+            .alert("Save this view", isPresented: $namingView) {
+                TextField("Name", text: $newViewName)
+                Button("Save") { saveCurrentView() }
+                Button("Cancel", role: .cancel) { newViewName = "" }
+            } message: { Text("Saves the filters, racks and sort you have now as a favorite.") }
             .background(wall.ignoresSafeArea())
             .navigationTitle("Spoolrack")
             .searchable(text: $query, prompt: "Brand, color, notes…")
@@ -99,6 +118,14 @@ struct RackView: View {
                             ForEach(store.brands, id: \.self) { Text($0).tag(String?.some($0)) }
                         }
                         Toggle("Low stock only", isOn: $lowOnly)
+                        Menu {
+                            ForEach(store.savedViews) { v in Button(v.name) { applyView(v) } }
+                            if !store.savedViews.isEmpty { Divider() }
+                            Button {
+                                newViewName = SavedView.suggestedName(material: material, brand: brand, colorFamily: colorFamily, lowOnly: lowOnly, group: store.settings.rackGroup)
+                                namingView = true
+                            } label: { Label("Save current view…", systemImage: "star") }
+                        } label: { Label("Favorite views", systemImage: "star") }
                         Toggle("Show grams", isOn: Binding(get: { store.settings.showGrams }, set: { store.settings.showGrams = $0; store.save() }))
                         Divider()
                         Button { route = .weighGuide } label: { Label("How to weigh a spool", systemImage: "scalemass") }
@@ -191,9 +218,26 @@ struct RackControls: View {
     @Binding var brand: String?
     @Binding var colorFamily: ColorFamily?
     @Binding var lowOnly: Bool
+    var activeViewID: UUID?
+    var apply: (SavedView) -> Void
 
     var body: some View {
         VStack(spacing: 10) {
+            if !store.savedViews.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(store.savedViews) { v in
+                            Button { apply(v) } label: {
+                                Label(v.name, systemImage: v.id == activeViewID ? "star.fill" : "star")
+                                    .font(.footnote.weight(.medium)).padding(.horizontal, 10).padding(.vertical, 6)
+                                    .background(v.id == activeViewID ? AnyShapeStyle(Color.accentColor.opacity(0.35)) : AnyShapeStyle(.thinMaterial), in: Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .contextMenu { Button("Delete favorite", role: .destructive) { store.deleteView(v.id) } }
+                        }
+                    }
+                }
+            }
             Picker("Racks", selection: Binding(get: { store.settings.rackGroup }, set: { store.settings.rackGroup = $0; store.save() })) {
                 ForEach(RackGroup.allCases) { Text($0.rawValue).tag($0) }
             }.pickerStyle(.segmented)

@@ -73,7 +73,7 @@ enum ColorFamily: String, CaseIterable, Codable, Identifiable {
     }
 }
 
-enum RackSort: String, CaseIterable, Identifiable {
+enum RackSort: String, Codable, CaseIterable, Identifiable {
     case rainbow = "Rainbow", leastLeft = "Least left", mostLeft = "Most left", brand = "Brand", material = "Type", recent = "Recently added"
     var id: String { rawValue }
 

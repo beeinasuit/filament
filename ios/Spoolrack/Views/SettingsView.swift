@@ -99,6 +99,7 @@ struct SettingsView: View {
         store.spools = mergeByID(store.spools, p.spools)
         store.prints = mergeByID(store.prints, p.prints)
         store.wishlist = mergeByID(store.wishlist, p.wishlist)
+        store.savedViews = mergeByID(store.savedViews, p.savedViews)
         store.save()
     }
 }

@@ -110,3 +110,28 @@ final class RackGroupingTests: XCTestCase {
         XCTAssertEqual(s.count, 1); XCTAssertEqual(s[0].spools.count, 2)
     }
 }
+
+final class SavedViewTests: XCTestCase {
+    func testMatchesAndSuggestedName() {
+        let v = SavedView(name: "Blue PETG", material: "PETG", brand: nil, colorFamily: .blue, lowOnly: false, group: .brand, sort: .rainbow)
+        XCTAssertTrue(v.matches(material: "PETG", brand: nil, colorFamily: .blue, lowOnly: false, group: .brand, sort: .rainbow))
+        XCTAssertFalse(v.matches(material: "PLA", brand: nil, colorFamily: .blue, lowOnly: false, group: .brand, sort: .rainbow))
+        XCTAssertEqual(SavedView.suggestedName(material: "PETG", brand: nil, colorFamily: .blue, lowOnly: false, group: .brand), "PETG · Blue · by brand")
+        XCTAssertEqual(SavedView.suggestedName(material: nil, brand: nil, colorFamily: nil, lowOnly: false, group: .single), "My view")
+    }
+
+    @MainActor func testSaveReplacesSameNameAndPersists() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("v-\(UUID()).json")
+        let store = Store(fileURL: url)
+        store.saveView(SavedView(name: "Low PLA", material: "PLA", lowOnly: true))
+        store.saveView(SavedView(name: "low pla", material: "PETG"))
+        XCTAssertEqual(store.savedViews.count, 1)
+        XCTAssertEqual(store.savedViews[0].material, "PETG")
+        XCTAssertEqual(Store(fileURL: url).savedViews.count, 1)
+    }
+
+    func testOldSnapshotWithoutViewsDecodes() throws {
+        let snap = try Store.decoder.decode(Snapshot.self, from: Data(#"{"app":"spoolrack","version":1,"spools":[]}"#.utf8))
+        XCTAssertTrue(snap.savedViews.isEmpty)
+    }
+}

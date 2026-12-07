@@ -139,6 +139,32 @@ struct Settings: Codable, Hashable {
     }
 }
 
+/// A favorite combination of filters, rack grouping and sort.
+struct SavedView: Identifiable, Codable, Hashable {
+    var id = UUID()
+    var name: String
+    var material: String? = nil
+    var brand: String? = nil
+    var colorFamily: ColorFamily? = nil
+    var lowOnly = false
+    var group: RackGroup = .single
+    var sort: RackSort = .rainbow
+
+    /// True when the given live state is exactly this view.
+    func matches(material: String?, brand: String?, colorFamily: ColorFamily?, lowOnly: Bool, group: RackGroup, sort: RackSort) -> Bool {
+        self.material == material && self.brand == brand && self.colorFamily == colorFamily
+            && self.lowOnly == lowOnly && self.group == group && self.sort == sort
+    }
+
+    /// A readable default name such as "PETG · Blue · by brand".
+    static func suggestedName(material: String?, brand: String?, colorFamily: ColorFamily?, lowOnly: Bool, group: RackGroup) -> String {
+        var parts = [material, brand, colorFamily?.rawValue].compactMap { $0 }
+        if lowOnly { parts.append("Low stock") }
+        if group != .single { parts.append("by \(group.rawValue.lowercased())") }
+        return parts.isEmpty ? "My view" : parts.joined(separator: " · ")
+    }
+}
+
 /// Everything persisted to disk (and exported as a backup).
 struct Snapshot: Codable {
     var app = "spoolrack"
@@ -147,6 +173,19 @@ struct Snapshot: Codable {
     var spools: [Spool] = []
     var prints: [PrintEntry] = []
     var wishlist: [WishItem] = []
+    var savedViews: [SavedView] = []
+
+    init(settings: Settings = Settings()) { self.settings = settings }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        app = try c.decodeIfPresent(String.self, forKey: .app) ?? "spoolrack"
+        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        settings = try c.decodeIfPresent(Settings.self, forKey: .settings) ?? Settings()
+        spools = try c.decodeIfPresent([Spool].self, forKey: .spools) ?? []
+        prints = try c.decodeIfPresent([PrintEntry].self, forKey: .prints) ?? []
+        wishlist = try c.decodeIfPresent([WishItem].self, forKey: .wishlist) ?? []
+        savedViews = try c.decodeIfPresent([SavedView].self, forKey: .savedViews) ?? []
+    }
 }
 
 enum Grams {

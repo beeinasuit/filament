@@ -7,6 +7,7 @@ final class Store {
     var prints: [PrintEntry] = []
     var wishlist: [WishItem] = []
     var settings = Settings()
+    var savedViews: [SavedView] = []
 
     let nfc = NFCManager()
     private let fileURL: URL
@@ -28,8 +29,12 @@ final class Store {
         guard let data = try? Self.encoder.encode(snapshot) else { return }
         try? data.write(to: fileURL, options: .atomic)
     }
-    var snapshot: Snapshot { Snapshot(settings: settings, spools: spools, prints: prints, wishlist: wishlist) }
-    func apply(_ s: Snapshot) { settings = s.settings; spools = s.spools; prints = s.prints; wishlist = s.wishlist }
+    var snapshot: Snapshot {
+        var s = Snapshot(settings: settings)
+        s.spools = spools; s.prints = prints; s.wishlist = wishlist; s.savedViews = savedViews
+        return s
+    }
+    func apply(_ s: Snapshot) { settings = s.settings; spools = s.spools; prints = s.prints; wishlist = s.wishlist; savedViews = s.savedViews }
 
     static let encoder: JSONEncoder = { let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601; e.outputFormatting = [.prettyPrinted, .sortedKeys]; return e }()
     static let decoder: JSONDecoder = { let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601; return d }()
@@ -122,6 +127,19 @@ final class Store {
         save()
     }
     func removeWish(_ id: UUID) { wishlist.removeAll { $0.id == id }; save() }
+
+    // MARK: Saved views
+    func saveView(_ v: SavedView) {
+        var v = v
+        v.name = v.name.trimmingCharacters(in: .whitespaces)
+        if v.name.isEmpty { v.name = "My view" }
+        // Saving under an existing name replaces that view.
+        if let i = savedViews.firstIndex(where: { $0.name.caseInsensitiveCompare(v.name) == .orderedSame }) {
+            v.id = savedViews[i].id; savedViews[i] = v
+        } else { savedViews.append(v) }
+        save()
+    }
+    func deleteView(_ id: UUID) { savedViews.removeAll { $0.id == id }; save() }
 
     // MARK: Samples
     func addSampleRack() {
