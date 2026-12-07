@@ -172,7 +172,7 @@ final class JobHistoryTests: XCTestCase {
     }
 }
 
-final class RetentionTests: XCTestCase {
+@MainActor final class RetentionTests: XCTestCase {
     private func makeStore() -> Store {
         Store(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("r-\(UUID()).json"))
     }
