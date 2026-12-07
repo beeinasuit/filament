@@ -1,115 +1,111 @@
-"""Renders the app icons: a stylized spool on its side (3/4 view), rainbow filament.
+"""Renders the app icons: a rack of spools seen head-on (edge-on), rainbow filament
+between solid flange plates, hanging on a rod.
 
 usage: make_icon.py <white|black|cardboard> <out.png>
 """
-import sys, math
+import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
 style, out = sys.argv[1], sys.argv[2]
 OUT, SS = 1024, 2
 S = OUT * SS
+k = lambda v: int(round(v * SS))
 
 STYLES = {
-    #            face            rim             hub hole       dots (rgba)         background gradient (top-left -> bottom-right)
-    "white":     ((246, 247, 250), (190, 194, 204), (70, 74, 86),  (120, 126, 140, 150), [(72, 52, 190), (150, 60, 200), (255, 110, 120)]),
-    "black":     ((34, 36, 42),    (14, 15, 18),    (8, 8, 10),    (150, 156, 170, 110), [(255, 176, 60), (255, 106, 90), (236, 70, 140)]),
-    "cardboard": ((205, 160, 108), (160, 117, 72),  (92, 62, 36),  None,                 [(30, 190, 170), (40, 150, 215), (70, 100, 225)]),
+    #            flange face       flange edge      hub               dots (rgba)          background gradient
+    "white":     ((246, 247, 250), (176, 181, 194), (150, 156, 170), (130, 136, 150, 160), [(72, 52, 190), (150, 60, 200), (255, 110, 120)]),
+    "black":     ((44, 46, 54),    (10, 11, 14),    (96, 100, 112),  (150, 156, 170, 120), [(255, 176, 60), (255, 106, 90), (236, 70, 140)]),
+    "cardboard": ((208, 163, 111), (150, 108, 66),  (176, 134, 88),  None,                 [(30, 190, 170), (40, 150, 215), (70, 100, 225)]),
 }
-face, rim, hole, dots, bg = STYLES[style]
+face, edge, hub, dots, bg = STYLES[style]
+shade = lambda c, f: tuple(max(0, min(255, int(v * f))) for v in c)
 
-# ---- background: diagonal 3-stop gradient
+# ---- background
 yy, xx = np.mgrid[0:S, 0:S].astype(np.float32)
 t = ((xx + yy) / (2 * S))[..., None]
 c0, c1, c2 = (np.array(c, np.float32) for c in bg)
 arr = np.where(t < 0.5, c0 + (c1 - c0) * (t / 0.5), c1 + (c2 - c1) * ((t - 0.5) / 0.5))
 img = Image.fromarray(arr.astype(np.uint8), "RGB").convert("RGBA")
 
-def shade(c, k): return tuple(max(0, min(255, int(v * k))) for v in c)
-
-# ---- geometry (in 1024 space, scaled by SS)
-R, RX, L = 330, 118, 320            # flange radius, flange ellipse half-width, spool length
-CX, CY = 512 + L // 2 + 10, 540     # front flange center
-BX, BY = CX - L, CY - 56            # back flange center
-THICK = 22                          # flange thickness
-r = int(R * 0.80)                   # wound filament radius
-k = lambda v: int(v * SS)
-
-def ell(d, cx, cy, rx, ry, **kw):
-    d.ellipse((k(cx - rx), k(cy - ry), k(cx + rx), k(cy + ry)), **kw)
-
-def paste_masked(base, tile, mask):
-    base.paste(tile, (0, 0), mask)
-
-# ---- soft floor shadow
-sh = Image.new("L", (S, S), 0)
-ImageDraw.Draw(sh).ellipse((k(BX - RX), k(CY + R - 30), k(CX + RX + 40), k(CY + R + 60)), fill=120)
-sh = sh.filter(ImageFilter.GaussianBlur(k(22)))
-black_layer = Image.new("RGBA", (S, S), (0, 0, 0, 255)); black_layer.putalpha(sh)
-img = Image.alpha_composite(img, black_layer)
+# ---- layout
+colors = [(236, 64, 72), (255, 150, 40), (255, 208, 56), (64, 190, 100), (44, 164, 238)]
+fills  = [1.00, 0.72, 0.90, 0.55, 0.85]
+N = len(colors)
+FL, BODY, GAP = 26, 92, 16            # flange thickness, filament width, gap between spools
+W = BODY + 2 * FL
+H = 620                                # flange height
+CORE = 0.34
+total = N * W + (N - 1) * GAP
+x0 = (1024 - total) / 2
+cy = 512 + 6
+top, bot = cy - H / 2, cy + H / 2
 
 layer = Image.new("RGBA", (S, S), (0, 0, 0, 0))
 d = ImageDraw.Draw(layer)
 
-# ---- back flange (we see its inner face as a rim around the filament)
-ell(d, BX, BY, RX, R, fill=rim + (255,))
-ell(d, BX + 6, BY, RX - 8, R - 8, fill=shade(face, 0.82) + (255,))
+def rrect(box, r, **kw):
+    d.rounded_rectangle([k(box[0]), k(box[1]), k(box[2]), k(box[3])], k(r), **kw)
 
-# ---- filament body: rainbow across the length, shaded like a cylinder
-bx0, bx1 = BX + 14, CX - THICK
-body_mask = Image.new("L", (S, S), 0)
-bm = ImageDraw.Draw(body_mask)
-bm.polygon([(k(bx0), k(BY - r)), (k(bx1), k(CY - r)), (k(bx1), k(CY + r)), (k(bx0), k(BY + r))], fill=255)
-ratio = RX / R
-ell(bm, bx0, BY, RX * 0.80, r, fill=255)           # rounded far end
-rainbow = [(236, 64, 72), (255, 140, 40), (255, 208, 56), (72, 200, 104), (44, 164, 238), (110, 100, 236), (178, 92, 232)]
-stops = np.array(rainbow, np.float32)
-x_start, x_end = k(bx0 - RX * 0.8), k(bx1)
-col = np.zeros((1, S, 3), np.float32)
-for ix in range(S):
-    p = min(1.0, max(0.0, (ix - x_start) / (x_end - x_start))) * (len(rainbow) - 1)
-    a = min(int(p), len(rainbow) - 2); fr = p - a
-    col[0, ix] = stops[a] * (1 - fr) + stops[a + 1] * fr
-col = np.repeat(col, S, axis=0)
-vy = (np.arange(S, dtype=np.float32) - k(BY - r)) / max(1, k(2 * r))
-shadev = np.clip(0.55 + 0.80 * (1 - np.abs(vy - 0.30) / 0.72), 0.50, 1.30)[:, None, None]
-body = Image.fromarray(np.clip(col * shadev, 0, 255).astype(np.uint8), "RGB").convert("RGBA")
-# strand rings
-bd = ImageDraw.Draw(body, "RGBA")
-x = bx0 + 18
-while x < bx1 - 6:
-    bd.line((k(x), 0, k(x), S), fill=(0, 0, 0, 22), width=k(2)); x += 15
-layer.paste(body, (0, 0), body_mask)
+def vgrad_paste(box, r, stops, radius):
+    """Paste a vertical gradient (list of (pos, rgb)) clipped to a rounded rect."""
+    bx0, by0, bx1, by1 = [k(v) for v in box]
+    w, h = bx1 - bx0, by1 - by0
+    ys = np.linspace(0, 1, h, dtype=np.float32)
+    pos = np.array([p for p, _ in stops], np.float32)
+    cols = np.array([c for _, c in stops], np.float32)
+    g = np.stack([np.interp(ys, pos, cols[:, i]) for i in range(3)], axis=1)
+    tile = Image.fromarray(np.repeat(g[:, None, :], w, axis=1).astype(np.uint8), "RGB").convert("RGBA")
+    m = Image.new("L", (w, h), 0)
+    ImageDraw.Draw(m).rounded_rectangle((0, 0, w - 1, h - 1), k(radius), fill=255)
+    layer.paste(tile, (bx0, by0), m)
 
-# ---- front flange: thickness (rim) then face
-ell(d, CX - THICK, CY, RX, R, fill=rim + (255,))
-poly = [(k(CX - THICK), k(CY - R)), (k(CX), k(CY - R)), (k(CX), k(CY + R)), (k(CX - THICK), k(CY + R))]
-d.polygon(poly, fill=rim + (255,))
-ell(d, CX, CY, RX, R, fill=face + (255,))
-ell(d, CX, CY, RX - 5, R - 5, outline=shade(face, 0.86) + (255,), width=k(4))
-# raised ring + hub hole
-ell(d, CX, CY, RX * 0.50, R * 0.46, fill=shade(face, 0.93) + (255,))
-ell(d, CX, CY, RX * 0.34, R * 0.33, fill=hole + (255,))
-ell(d, CX + 5, CY + 8, RX * 0.27, R * 0.27, fill=shade(hole, 0.55) + (255,))
-# perforations
-if dots:
-    dd = ImageDraw.Draw(layer, "RGBA")
-    rho = 0.56
-    while rho < 0.93:
-        n = int(2 * math.pi * rho * R / 26)
-        for j in range(n):
-            a = 2 * math.pi * j / n + rho * 3
-            px, py = CX + RX * rho * math.cos(a), CY + R * rho * math.sin(a)
-            ell(dd, px, py, 3.2, 8.5, fill=dots)
-        rho += 0.065
-# glossy highlight on the face
-hl = Image.new("L", (S, S), 0)
-ImageDraw.Draw(hl).ellipse((k(CX - RX * 0.9), k(CY - R * 0.95), k(CX + RX * 0.2), k(CY - R * 0.15)), fill=70)
-hl = hl.filter(ImageFilter.GaussianBlur(k(18)))
-face_mask = Image.new("L", (S, S), 0); ImageDraw.Draw(face_mask).ellipse((k(CX - RX), k(CY - R), k(CX + RX), k(CY + R)), fill=255)
-hl_arr = (np.array(hl, np.float32) * (np.array(face_mask, np.float32) / 255)).astype(np.uint8)
-white = Image.new("RGBA", (S, S), (255, 255, 255, 255)); white.putalpha(Image.fromarray(hl_arr))
-layer = Image.alpha_composite(layer, white)
+# ---- wall rod, behind the spools, with end brackets
+rod_y = cy
+rrect((x0 - 62, rod_y - 15, x0 + total + 62, rod_y + 15), 15, fill=(196, 201, 212, 255))
+rrect((x0 - 62, rod_y - 15, x0 + total + 62, rod_y - 3), 12, fill=(240, 243, 250, 255))
+for bx in (x0 - 62, x0 + total + 26):
+    rrect((bx, rod_y - 46, bx + 36, rod_y + 46), 12, fill=(38, 40, 52, 255))
 
+for i, (c, f) in enumerate(zip(colors, fills)):
+    sx = x0 + i * (W + GAP)
+    fx0, fx1 = sx, sx + W
+    bx0, bx1 = sx + FL, sx + FL + BODY
+    # translucent gap between flanges (empty part of the spool)
+    rrect((bx0 - 2, top + 8, bx1 + 2, bot - 8), 8, fill=face + (46,))
+    # hub tube
+    hh = H * CORE
+    vgrad_paste((bx0, cy - hh / 2, bx1, cy + hh / 2), 4, [(0, shade(hub, 1.2)), (0.5, hub), (1, shade(hub, 0.6))], 4)
+    # wound filament: height = real wound diameter
+    rad = (CORE ** 2 + f * (1 - CORE ** 2)) ** 0.5
+    bh = H * rad
+    vgrad_paste((bx0, cy - bh / 2, bx1, cy + bh / 2), 8,
+                [(0, shade(c, 0.55)), (0.18, shade(c, 1.12)), (0.38, shade(c, 1.32)), (0.62, shade(c, 0.95)), (1, shade(c, 0.5))], 8)
+    # filament strand lines
+    sd = ImageDraw.Draw(layer, "RGBA")
+    ty = cy - bh / 2 + 22
+    while ty < cy + bh / 2 - 12:
+        sd.line((k(bx0 + 6), k(ty), k(bx1 - 6), k(ty)), fill=(0, 0, 0, 16), width=k(2)); ty += 22
+    # flange plates: rim, then face, with perforations and a highlight
+    for fx in (fx0, bx1):
+        rrect((fx, top, fx + FL, bot), 14, fill=edge + (255,))
+        vgrad_paste((fx + 3, top + 3, fx + FL - 3, bot - 3), 11,
+                    [(0, shade(face, 1.0)), (0.5, shade(face, 0.97)), (1, shade(face, 0.82))], 8)
+        if dots:
+            dd = ImageDraw.Draw(layer, "RGBA")
+            ry = top + 40
+            while ry < bot - 30:
+                if abs(ry - cy) > hh / 2 + 14:
+                    dd.ellipse((k(fx + FL / 2 + 2 - 3.2), k(ry - 3.6), k(fx + FL / 2 + 2 + 3.2), k(ry + 3.6)), fill=dots)
+                ry += 20
+        # glossy highlight strip
+        rrect((fx + 5, top + 20, fx + 10, bot - 20), 2, fill=(255, 255, 255, 70 if style != "black" else 40))
+
+# ---- soft shadow under everything, cast on the wall
+alpha = layer.split()[3]
+shadow = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+shadow.paste((0, 0, 0, 120), (0, 0), alpha.filter(ImageFilter.GaussianBlur(k(14))))
+shadow = shadow.transform(shadow.size, Image.AFFINE, (1, 0, -k(10), 0, 1, -k(16)))
+img = Image.alpha_composite(img, shadow)
 img = Image.alpha_composite(img, layer)
 img.convert("RGB").resize((OUT, OUT), Image.LANCZOS).save(out)
