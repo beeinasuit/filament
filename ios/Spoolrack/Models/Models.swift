@@ -183,6 +183,13 @@ enum SpoolStyle: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// Which app icon to show: the one matching the spool style, or the hamster.
+enum AppIconChoice: String, Codable, CaseIterable, Identifiable {
+    case spool, hamster
+    var id: String { rawValue }
+    var label: String { self == .spool ? "Match spool" : "Hamster" }
+}
+
 /// How the rack is split into separate racks.
 enum RackGroup: String, Codable, CaseIterable, Identifiable {
     case single = "Single", color = "Color", type = "Type", brand = "Brand"
@@ -194,16 +201,21 @@ struct Settings: Codable, Hashable {
     var amsUnits = 1
     var showGrams = false
     var spoolStyle: SpoolStyle = .white
+    var appIcon: AppIconChoice = .spool
     var rackGroup: RackGroup = .single
     var graveyardRetention: Retention = .forever
 
     init() {}
+
+    /// Name of the alternate icon set to use (nil is the primary icon).
+    var iconName: String? { appIcon == .hamster ? "AppIconHamster" : spoolStyle.alternateIconName }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         lowThresholdG = try c.decodeIfPresent(Double.self, forKey: .lowThresholdG) ?? 150
         amsUnits = try c.decodeIfPresent(Int.self, forKey: .amsUnits) ?? 1
         showGrams = try c.decodeIfPresent(Bool.self, forKey: .showGrams) ?? false
         spoolStyle = try c.decodeIfPresent(SpoolStyle.self, forKey: .spoolStyle) ?? .white
+        appIcon = try c.decodeIfPresent(AppIconChoice.self, forKey: .appIcon) ?? .spool
         rackGroup = try c.decodeIfPresent(RackGroup.self, forKey: .rackGroup) ?? .single
         graveyardRetention = try c.decodeIfPresent(Retention.self, forKey: .graveyardRetention) ?? .forever
     }

@@ -75,7 +75,7 @@ struct RackView: View {
                 let slot = ((geo.size.width - 40) / CGFloat(perRow)).rounded(.down)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 26) {
-                        StatsHeader()
+                        StatsHeader(route: $route)
                         if let a = store.activePrint { PrintBanner(active: a, route: $route) }
                         RackControls(material: $material, brand: $brand, colorFamily: $colorFamily, lowOnly: $lowOnly, activeViewID: activeViewID, apply: applyView)
                         AMSStrip(route: $route)
@@ -181,12 +181,18 @@ struct RackView: View {
 
     private var bottomBar: some View {
         HStack(spacing: 12) {
-            Button { route = .log } label: {
-                Label("Log a print", systemImage: "printer.fill").frame(maxWidth: .infinity)
-            }.buttonStyle(.borderedProminent)
             if store.activePrint == nil {
-                Button { route = .startPrint } label: { Image(systemName: "play.fill") }
-                    .buttonStyle(.bordered).accessibilityLabel("Start a print")
+                Button { route = .startPrint } label: {
+                    Label("Start print", systemImage: "play.fill").frame(maxWidth: .infinity)
+                }.buttonStyle(.borderedProminent)
+                Button { route = .log } label: { Label("Log", systemImage: "printer.fill") }
+                    .buttonStyle(.bordered).accessibilityLabel("Log a print")
+            } else {
+                Button { route = .finishPrint } label: {
+                    Label("Finish print", systemImage: "checkmark.circle.fill").frame(maxWidth: .infinity)
+                }.buttonStyle(.borderedProminent)
+                Button { route = .log } label: { Label("Log", systemImage: "printer.fill") }
+                    .buttonStyle(.bordered).accessibilityLabel("Log a print")
             }
             Button { route = .add(nil, wish: nil) } label: {
                 Label("Spool", systemImage: "plus")
@@ -352,8 +358,18 @@ struct RackRow: View {
 // MARK: - Stats
 struct StatsHeader: View {
     @Environment(Store.self) private var store
+    @Binding var route: Route?
+
+    private var mood: HamsterWheel.Mood {
+        store.activePrint != nil ? .running : (store.lowCount > 0 ? .tired : .sleeping)
+    }
     var body: some View {
         HStack(spacing: 10) {
+            Button { if store.activePrint == nil { route = .startPrint } } label: {
+                HamsterWheel(mood: mood).frame(width: 56, height: 56)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(store.activePrint == nil ? "Start a print" : "Print running")
             stat("\(store.shelf.count)", "spools")
             stat(String(format: "%.1f kg", store.totalRemainingG / 1000), "left")
             if store.valueLeft > 0 { stat(String(format: "$%.0f", store.valueLeft), "value") }

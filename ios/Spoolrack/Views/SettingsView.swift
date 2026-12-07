@@ -39,8 +39,22 @@ struct SettingsView: View {
                         }
                     }.frame(maxWidth: .infinity)
                 } header: { Text("Spool style") } footer: {
-                    Text("Sets the flange on the rack and swaps the app icon to match. iOS will tell you the icon changed.")
+                    Text("Sets the flange on the rack. The app icon follows it unless you pick the hamster below.")
                 }
+                Section {
+                    Picker("App icon", selection: $store.settings.appIcon) {
+                        ForEach(AppIconChoice.allCases) { Text($0.label).tag($0) }
+                    }.pickerStyle(.segmented)
+                    HStack(spacing: 14) {
+                        Image("HamsterIconPreview").resizable().scaledToFit().frame(width: 60, height: 60)
+                            .clipShape(RoundedRectangle(cornerRadius: 14))
+                            .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.accentColor, lineWidth: store.settings.appIcon == .hamster ? 3 : 0).padding(-3))
+                            .onTapGesture { store.settings.appIcon = .hamster }
+                            .accessibilityLabel("Hamster icon")
+                        Text("A hamster running in a spool. iOS will tell you when the icon changes.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                } header: { Text("App icon") }
                 Section("Stock") {
                     Stepper("Low-stock at \(Int(store.settings.lowThresholdG)) g", value: $store.settings.lowThresholdG, in: 0...1000, step: 25)
                     Toggle("Show grams under each spool", isOn: $store.settings.showGrams)
@@ -115,8 +129,8 @@ struct SettingsView: View {
             .onAppear { exportURL = store.exportFileURL() }
             .onChange(of: store.settings) { _, _ in store.save() }
             .onChange(of: icloudOn) { _, on in store.setCloudSync(on) }
-            .onChange(of: store.settings.spoolStyle) { _, style in
-                UIApplication.shared.setAlternateIconName(style.alternateIconName)
+            .onChange(of: store.settings.iconName) { _, name in
+                UIApplication.shared.setAlternateIconName(name)
             }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
                 do {

@@ -383,3 +383,19 @@ final class ScreenshotReaderTests: XCTestCase {
     }
 }
 
+final class AppIconChoiceTests: XCTestCase {
+    func testIconNameFollowsChoice() {
+        var st = Settings()
+        XCTAssertNil(st.iconName)                         // white spool = primary icon
+        st.spoolStyle = .black
+        XCTAssertEqual(st.iconName, "AppIconBlack")
+        st.appIcon = .hamster
+        XCTAssertEqual(st.iconName, "AppIconHamster")     // hamster wins over the spool style
+    }
+    func testOldSettingsDefaultToSpoolIcon() throws {
+        let s = try Store.decoder.decode(Settings.self, from: Data(#"{"spoolStyle":"cardboard"}"#.utf8))
+        XCTAssertEqual(s.appIcon, .spool)
+        XCTAssertEqual(s.iconName, "AppIconCardboard")
+    }
+}
+
