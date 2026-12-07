@@ -58,7 +58,7 @@ struct GraveyardView: View {
 struct Headstone: View {
     let spool: Spool
     let printedG: Double
-    var jobs: [Store.Job] = []
+    var jobs: [SpoolJob] = []
 
     /// "Benchy · Phone stand +3"
     private var jobLine: String? {

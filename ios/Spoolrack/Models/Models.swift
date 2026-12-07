@@ -39,6 +39,40 @@ enum SpoolType: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// A named print this spool was used in. Stored on the spool so it's still there when the spool retires.
+struct SpoolJob: Identifiable, Codable, Hashable {
+    var id: UUID          // the PrintEntry it came from
+    var name: String
+    var at: Date
+    var grams: Double
+}
+
+/// How long retired spools stay in the graveyard.
+enum Retention: String, Codable, CaseIterable, Identifiable {
+    case forever, year, sixMonths, threeMonths, none
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .forever: return "Forever"
+        case .year: return "1 year"
+        case .sixMonths: return "6 months"
+        case .threeMonths: return "3 months"
+        case .none: return "Don't keep"
+        }
+    }
+    /// Retired before this date means expired. nil: nothing expires.
+    func cutoff(from now: Date = Date()) -> Date? {
+        let cal = Calendar.current
+        switch self {
+        case .forever: return nil
+        case .year: return cal.date(byAdding: .year, value: -1, to: now)
+        case .sixMonths: return cal.date(byAdding: .month, value: -6, to: now)
+        case .threeMonths: return cal.date(byAdding: .month, value: -3, to: now)
+        case .none: return .distantFuture
+        }
+    }
+}
+
 struct Spool: Identifiable, Codable, Hashable {
     var id = UUID()
     var brand = ""
@@ -66,6 +100,8 @@ struct Spool: Identifiable, Codable, Hashable {
     var lastUsedAt: Date? = nil
     /// Set when the spool is finished and moved to the graveyard.
     var retiredAt: Date? = nil
+    /// Named prints made with this spool. Optional so older saved data still decodes.
+    var jobs: [SpoolJob]? = nil
 
     var title: String {
         let t = [brand, line].filter { !$0.isEmpty }.joined(separator: " ")
@@ -129,6 +165,7 @@ struct Settings: Codable, Hashable {
     var showGrams = false
     var spoolStyle: SpoolStyle = .white
     var rackGroup: RackGroup = .single
+    var graveyardRetention: Retention = .forever
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -138,6 +175,7 @@ struct Settings: Codable, Hashable {
         showGrams = try c.decodeIfPresent(Bool.self, forKey: .showGrams) ?? false
         spoolStyle = try c.decodeIfPresent(SpoolStyle.self, forKey: .spoolStyle) ?? .white
         rackGroup = try c.decodeIfPresent(RackGroup.self, forKey: .rackGroup) ?? .single
+        graveyardRetention = try c.decodeIfPresent(Retention.self, forKey: .graveyardRetention) ?? .forever
     }
 }
 

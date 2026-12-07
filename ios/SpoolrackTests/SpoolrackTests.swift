@@ -171,3 +171,46 @@ final class JobHistoryTests: XCTestCase {
         XCTAssertEqual(store.printedG(a.id), 55)
     }
 }
+
+final class RetentionTests: XCTestCase {
+    private func makeStore() -> Store {
+        Store(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("r-\(UUID()).json"))
+    }
+    private func retired(_ store: Store, daysAgo: Int) -> Spool {
+        var s = Spool(); s.retiredAt = Calendar.current.date(byAdding: .day, value: -daysAgo, to: Date()); store.add([s]); return s
+    }
+
+    @MainActor func testPruneRemovesOnlyExpired() {
+        let store = makeStore()
+        let old = retired(store, daysAgo: 200), recent = retired(store, daysAgo: 20)
+        store.settings.graveyardRetention = .threeMonths
+        XCTAssertEqual(store.graveyardLoss(under: .threeMonths), 1)
+        XCTAssertEqual(store.pruneGraveyard(), 1)
+        XCTAssertNil(store.spool(old.id)); XCTAssertNotNil(store.spool(recent.id))
+    }
+    @MainActor func testForeverKeepsEverythingAndNoneDeletesOnRetire() {
+        let store = makeStore()
+        _ = retired(store, daysAgo: 4000)
+        XCTAssertEqual(store.pruneGraveyard(), 0)
+        var live = Spool(); store.add([live]); live = store.spool(live.id)!
+        store.settings.graveyardRetention = .none
+        store.retire(live.id)
+        XCTAssertNil(store.spool(live.id))
+    }
+    @MainActor func testJobsLiveOnTheSpoolAndSurviveUndoOfOthers() {
+        let store = makeStore()
+        let s = Spool(); store.add([s])
+        let e1 = store.logUsage(name: "Benchy", items: [(s.id, 10)])!
+        _ = store.logUsage(name: "Vase", items: [(s.id, 20)])
+        store.prints.removeAll()                       // print log wiped; job metadata stays on the spool
+        XCTAssertEqual(Set(store.jobs(for: s.id).map(\.name)), ["Benchy", "Vase"])
+        store.undo(e1)                                  // undo of a print no longer in the log still removes its job
+        XCTAssertEqual(store.jobs(for: s.id).map(\.name), ["Vase"])
+    }
+    func testOldSpoolWithoutJobsDecodes() throws {
+        let id = UUID().uuidString
+        let json = #"{"id":"\#(id)","brand":"A","line":"","material":"PLA","color":"","hex":"#888888","colorFamily":"auto","sizeG":1000,"remainingG":500,"spoolType":"plastic","location":"","notes":"","drying":"","nozzleTemp":"","bedTemp":"","tagWritten":false,"createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-01T00:00:00Z"}"#
+        let s = try Store.decoder.decode(Spool.self, from: Data(json.utf8))
+        XCTAssertNil(s.jobs)
+    }
+}

@@ -9,6 +9,7 @@ struct SettingsView: View {
     @State private var pendingImport: Snapshot?
     @State private var message: String?
     @State private var confirmClear = false
+    @State private var pendingRetention: Retention?
 
     var body: some View {
         @Bindable var store = store
@@ -61,7 +62,19 @@ struct SettingsView: View {
                             Text("\(store.graveyard.count)").foregroundStyle(.secondary)
                         }
                     }
-                } footer: { Text("Finished spools rest here. They're out of your stock and your rack.") }
+                    Picker("Keep graveyard for", selection: Binding(
+                        get: { store.settings.graveyardRetention },
+                        set: { new in
+                            if store.graveyardLoss(under: new) > 0 { pendingRetention = new }
+                            else { store.settings.graveyardRetention = new; store.pruneGraveyard(); store.save() }
+                        })) {
+                        ForEach(Retention.allCases) { Text($0.label).tag($0) }
+                    }
+                } footer: {
+                    Text(store.settings.graveyardRetention == .none
+                         ? "Retired spools are deleted right away. Nothing is kept."
+                         : "Finished spools rest here. Older ones are removed after this long. Job names live on each spool, so they're kept for as long as it is.")
+                }
                 Section("Backup") {
                     if let exportURL { ShareLink("Export backup", item: exportURL) }
                     Button("Import backup…") { importing = true }
@@ -94,6 +107,16 @@ struct SettingsView: View {
                     pendingImport = nil
                 }
             }
+            .confirmationDialog(
+                pendingTitle,
+                isPresented: Binding(get: { pendingRetention != nil }, set: { if !$0 { pendingRetention = nil } }),
+                titleVisibility: .visible) {
+                Button("Delete and keep \(pendingRetention?.label.lowercased() ?? "")", role: .destructive) {
+                    if let r = pendingRetention { store.settings.graveyardRetention = r; store.pruneGraveyard(); store.save() }
+                    pendingRetention = nil
+                }
+                Button("Cancel", role: .cancel) { pendingRetention = nil }
+            } message: { Text("Spools retired longer ago than that are removed for good. This can't be undone.") }
             .confirmationDialog("Delete every spool, print and wish?", isPresented: $confirmClear, titleVisibility: .visible) {
                 Button("Delete all", role: .destructive) { store.apply(Snapshot(settings: store.settings)); store.save() }
             }
@@ -102,6 +125,9 @@ struct SettingsView: View {
             } message: { Text(message ?? "") }
         }
     }
+
+    private var pendingLoss: Int { pendingRetention.map { store.graveyardLoss(under: $0) } ?? 0 }
+    private var pendingTitle: String { "Delete \(pendingLoss) spool\(pendingLoss == 1 ? "" : "s") from the graveyard?" }
 
     private func merge(_ p: Snapshot) {
         func mergeByID<T: Identifiable>(_ old: [T], _ new: [T]) -> [T] where T.ID == UUID {

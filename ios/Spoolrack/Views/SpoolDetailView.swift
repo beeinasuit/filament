@@ -32,7 +32,7 @@ struct SpoolDetailView: View {
                     if s.remainingG <= 0 {
                         Section {
                             Button { store.retire(s.id); dismiss() } label: {
-                                Label("Empty. Lay it to rest in the graveyard", systemImage: "leaf")
+                                Label(store.settings.graveyardRetention == .none ? "Empty. Retire it (history isn't kept)" : "Empty. Lay it to rest in the graveyard", systemImage: "leaf")
                             }
                         } footer: { Text("Retired spools leave the rack but stay in Settings → Graveyard.") }
                     }
@@ -86,7 +86,7 @@ struct SpoolDetailView: View {
                             var c = s; c.id = UUID(); c.remainingG = c.sizeG; c.amsSlot = nil; c.tagWritten = false; c.createdAt = Date()
                             store.upsert(c); dismiss()
                         }
-                        Button("Retire to graveyard") { store.retire(s.id); dismiss() }
+                        Button(store.settings.graveyardRetention == .none ? "Retire (not kept)" : "Retire to graveyard") { store.retire(s.id); dismiss() }
                         Button("Delete spool", role: .destructive) { confirmDelete = true }
                     }
                 }

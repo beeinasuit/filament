@@ -24,6 +24,8 @@ final class Store {
         guard let data = try? Data(contentsOf: fileURL),
               let snap = try? Self.decoder.decode(Snapshot.self, from: data) else { return }
         apply(snap)
+        backfillJobs()
+        pruneGraveyard()
     }
     func save() {
         guard let data = try? Self.encoder.encode(snapshot) else { return }
@@ -54,15 +56,24 @@ final class Store {
     /// Name given to prints logged with the quick "used X g" buttons; never shown as a job.
     static let quickUseName = "Quick use"
 
-    struct Job: Identifiable, Hashable { let id: UUID; let name: String; let at: Date; let grams: Double }
-    /// Named prints that used this spool, newest first. Prints without a job name are left out.
-    func jobs(for spoolID: UUID) -> [Job] {
-        prints.compactMap { p -> Job? in
+    /// Named prints this spool was used in, newest first. Read from the spool itself, so they outlive the print log.
+    func jobs(for spoolID: UUID) -> [SpoolJob] {
+        (spool(spoolID)?.jobs ?? []).sorted { $0.at > $1.at }
+    }
+    /// Fills in jobs for prints logged before jobs were stored on spools. Safe to run repeatedly.
+    private func backfillJobs() {
+        var changed = false
+        for p in prints {
             let name = p.name.trimmingCharacters(in: .whitespaces)
-            guard !name.isEmpty, name != Self.quickUseName else { return nil }
-            let g = p.items.filter { $0.spoolID == spoolID }.reduce(0) { $0 + $1.grams }
-            return g > 0 ? Job(id: p.id, name: name, at: p.at, grams: g) : nil
-        }.sorted { $0.at > $1.at }
+            guard !name.isEmpty, name != Self.quickUseName else { continue }
+            for it in p.items {
+                guard let i = spools.firstIndex(where: { $0.id == it.spoolID }) else { continue }
+                if (spools[i].jobs ?? []).contains(where: { $0.id == p.id }) { continue }
+                spools[i].jobs = (spools[i].jobs ?? []) + [SpoolJob(id: p.id, name: name, at: p.at, grams: it.grams)]
+                changed = true
+            }
+        }
+        if changed { save() }
     }
     func printedG(_ id: UUID) -> Double { prints.flatMap(\.items).filter { $0.spoolID == id }.reduce(0) { $0 + $1.grams } }
     func spool(_ id: UUID) -> Spool? { spools.first { $0.id == id } }
@@ -80,6 +91,22 @@ final class Store {
         guard let i = spools.firstIndex(where: { $0.id == id }) else { return }
         spools[i].retiredAt = Date(); spools[i].amsSlot = nil; spools[i].updatedAt = Date()
         save()
+        pruneGraveyard()   // with "Don't keep", the spool goes straight away
+    }
+
+    /// Deletes retired spools that have been in the graveyard longer than the retention setting allows.
+    @discardableResult
+    func pruneGraveyard(now: Date = Date()) -> Int {
+        guard let cutoff = settings.graveyardRetention.cutoff(from: now) else { return 0 }
+        let before = spools.count
+        spools.removeAll { s in (s.retiredAt).map { $0 < cutoff } ?? false }
+        if spools.count != before { save() }
+        return before - spools.count
+    }
+    /// How many graveyard spools a different retention setting would delete.
+    func graveyardLoss(under retention: Retention, now: Date = Date()) -> Int {
+        guard let cutoff = retention.cutoff(from: now) else { return 0 }
+        return graveyard.filter { ($0.retiredAt ?? now) < cutoff }.count
     }
     /// Bring a spool back to the rack, e.g. after refilling it or finding it behind the printer.
     func resurrect(_ id: UUID) {
@@ -110,11 +137,15 @@ final class Store {
         var merged: [UUID: Double] = [:]
         for (id, g) in items where g > 0 { merged[id, default: 0] += g }
         var entry = PrintEntry(name: name)
+        let jobName = name.trimmingCharacters(in: .whitespaces)
         for (id, g) in merged {
             guard let i = spools.firstIndex(where: { $0.id == id }) else { continue }
             let used = g
             spools[i].remainingG = max(0, ((spools[i].remainingG - used) * 10).rounded() / 10)
             spools[i].updatedAt = Date(); spools[i].lastUsedAt = Date()
+            if !jobName.isEmpty && jobName != Self.quickUseName {
+                spools[i].jobs = (spools[i].jobs ?? []) + [SpoolJob(id: entry.id, name: jobName, at: entry.at, grams: used)]
+            }
             entry.cost += used * spools[i].pricePerGram
             entry.items.append(PrintItem(spoolID: id, grams: used,
                                          label: "\(spools[i].color) · \(spools[i].title)", hex: spools[i].hex))
@@ -130,6 +161,7 @@ final class Store {
         for it in entry.items {
             if let i = spools.firstIndex(where: { $0.id == it.spoolID }) {
                 spools[i].remainingG = ((spools[i].remainingG + it.grams) * 10).rounded() / 10
+                spools[i].jobs?.removeAll { $0.id == entry.id }
             }
         }
         prints.removeAll { $0.id == entry.id }
