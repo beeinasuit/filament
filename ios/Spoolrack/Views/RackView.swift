@@ -25,6 +25,7 @@ struct RackView: View {
     @State private var query = ""
     @State private var material: String?
     @State private var brand: String?
+    @State private var colorFamily: ColorFamily?
     @State private var sort: RackSort = .rainbow
     @State private var lowOnly = false
     @State private var route: Route?
@@ -35,6 +36,7 @@ struct RackView: View {
         let list = store.spools.filter { s in
             (material == nil || s.material == material)
             && (brand == nil || s.brand == brand)
+            && (colorFamily == nil || ColorFamily.of(s) == colorFamily)
             && (!lowOnly || store.isLow(s))
             && (q.isEmpty || [s.brand, s.line, s.color, s.material, s.location, s.notes].joined(separator: " ").lowercased().contains(q))
         }
@@ -49,7 +51,7 @@ struct RackView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 26) {
                         StatsHeader()
-                        RackControls(material: $material, brand: $brand, lowOnly: $lowOnly)
+                        RackControls(material: $material, brand: $brand, colorFamily: $colorFamily, lowOnly: $lowOnly)
                         AMSStrip(route: $route)
                         if store.spools.isEmpty {
                             EmptyRack(route: $route)
@@ -87,6 +89,10 @@ struct RackView: View {
                         Picker("Type", selection: $material) {
                             Text("All types").tag(String?.none)
                             ForEach(store.materials, id: \.self) { Text($0).tag(String?.some($0)) }
+                        }
+                        Picker("Color", selection: $colorFamily) {
+                            Text("All colors").tag(ColorFamily?.none)
+                            ForEach(store.colorFamilies) { Text($0.rawValue).tag(ColorFamily?.some($0)) }
                         }
                         Picker("Brand", selection: $brand) {
                             Text("All brands").tag(String?.none)
@@ -183,6 +189,7 @@ struct RackControls: View {
     @Environment(Store.self) private var store
     @Binding var material: String?
     @Binding var brand: String?
+    @Binding var colorFamily: ColorFamily?
     @Binding var lowOnly: Bool
 
     var body: some View {
@@ -190,20 +197,23 @@ struct RackControls: View {
             Picker("Racks", selection: Binding(get: { store.settings.rackGroup }, set: { store.settings.rackGroup = $0; store.save() })) {
                 ForEach(RackGroup.allCases) { Text($0.rawValue).tag($0) }
             }.pickerStyle(.segmented)
-            if material != nil || brand != nil || lowOnly {
+            if material != nil || brand != nil || colorFamily != nil || lowOnly {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
                         if let m = material { chip(m) { material = nil } }
                         if let b = brand { chip(b) { brand = nil } }
+                        if let c = colorFamily { chip(c.rawValue, swatch: c.swatchHex) { colorFamily = nil } }
                         if lowOnly { chip("Low stock") { lowOnly = false } }
                     }
                 }
             }
         }
     }
-    private func chip(_ t: String, clear: @escaping () -> Void) -> some View {
+    private func chip(_ t: String, swatch: String? = nil, clear: @escaping () -> Void) -> some View {
         Button(action: clear) {
-            HStack(spacing: 4) { Text(t); Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
+            HStack(spacing: 4) {
+                if let swatch { Circle().fill(Color(hex: swatch)).frame(width: 10, height: 10).overlay(Circle().stroke(.primary.opacity(0.25), lineWidth: 0.5)) }
+                Text(t); Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary) }
                 .font(.footnote.weight(.medium)).padding(.horizontal, 10).padding(.vertical, 6)
                 .background(.thinMaterial, in: Capsule())
         }.buttonStyle(.plain)

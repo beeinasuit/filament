@@ -48,6 +48,8 @@ final class Store {
     var valueLeft: Double { spools.reduce(0) { $0 + $1.pricePerGram * $1.remainingG } }
     var lowCount: Int { spools.filter(isLow).count }
     var brands: [String] { Array(Set(spools.map(\.brand).filter { !$0.isEmpty })).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending } }
+    /// Color groups that at least one spool belongs to, in rack order.
+    var colorFamilies: [ColorFamily] { Array(Set(spools.map { ColorFamily.of($0) })).sorted { $0.order < $1.order } }
     var materials: [String] { Array(Set(spools.map(\.material).filter { !$0.isEmpty })).sorted() }
 
     // MARK: Spool edits
