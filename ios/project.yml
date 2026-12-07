@@ -47,6 +47,7 @@ targets:
             CFBundleURLSchemes: [spoolrack]
         UIFileSharingEnabled: false
         LSSupportsOpeningDocumentsInPlace: false
+        ITSAppUsesNonExemptEncryption: false
         NSCameraUsageDescription: Spoolrack scans QR labels on your filament spools.
         NSLocalNetworkUsageDescription: Spoolrack can sync with a Spoolman server on your network.
         NSAppTransportSecurity:
