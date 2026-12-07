@@ -112,7 +112,7 @@ struct SpoolDetailView: View {
 
     private func use(_ g: Double, _ s: Spool) {
         guard g > 0 else { return }
-        store.logUsage(name: "Quick use", items: [(s.id, g)])
+        store.logUsage(name: Store.quickUseName, items: [(s.id, g)])
         usedText = ""
     }
 

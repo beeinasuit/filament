@@ -18,7 +18,9 @@ struct LogPrintView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section { TextField("Print name (optional)", text: $name) }
+                Section {
+                    TextField("Job name (optional)", text: $name)
+                } footer: { Text("Named jobs are listed on a spool's headstone in the graveyard once it's retired.") }
                 Section {
                     ForEach($lines) { $l in
                         HStack {

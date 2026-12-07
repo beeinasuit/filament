@@ -154,3 +154,20 @@ final class GraveyardTests: XCTestCase {
         XCTAssertEqual(GraveyardView.epitaph(for: s), GraveyardView.epitaph(for: s))
     }
 }
+
+final class JobHistoryTests: XCTestCase {
+    @MainActor func testJobsListNamedPrintsOnly() {
+        let store = Store(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("j-\(UUID()).json"))
+        var a = Spool(), b = Spool(); a.price = 20; b.price = 20
+        store.add([a, b])
+        store.logUsage(name: "Benchy", items: [(a.id, 15), (b.id, 5)])
+        store.logUsage(name: "", items: [(a.id, 30)])
+        store.logUsage(name: Store.quickUseName, items: [(a.id, 10)])
+        store.logUsage(name: "Phone stand", items: [(b.id, 40)])
+        let jobsA = store.jobs(for: a.id)
+        XCTAssertEqual(jobsA.map(\.name), ["Benchy"])
+        XCTAssertEqual(jobsA.first?.grams, 15)
+        XCTAssertEqual(Set(store.jobs(for: b.id).map(\.name)), ["Benchy", "Phone stand"])
+        XCTAssertEqual(store.printedG(a.id), 55)
+    }
+}

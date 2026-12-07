@@ -51,6 +51,19 @@ final class Store {
     var shelf: [Spool] { spools.filter { $0.retiredAt == nil } }
     /// Retired spools, most recently retired first.
     var graveyard: [Spool] { spools.filter { $0.retiredAt != nil }.sorted { ($0.retiredAt ?? .distantPast) > ($1.retiredAt ?? .distantPast) } }
+    /// Name given to prints logged with the quick "used X g" buttons; never shown as a job.
+    static let quickUseName = "Quick use"
+
+    struct Job: Identifiable, Hashable { let id: UUID; let name: String; let at: Date; let grams: Double }
+    /// Named prints that used this spool, newest first. Prints without a job name are left out.
+    func jobs(for spoolID: UUID) -> [Job] {
+        prints.compactMap { p -> Job? in
+            let name = p.name.trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty, name != Self.quickUseName else { return nil }
+            let g = p.items.filter { $0.spoolID == spoolID }.reduce(0) { $0 + $1.grams }
+            return g > 0 ? Job(id: p.id, name: name, at: p.at, grams: g) : nil
+        }.sorted { $0.at > $1.at }
+    }
     func printedG(_ id: UUID) -> Double { prints.flatMap(\.items).filter { $0.spoolID == id }.reduce(0) { $0 + $1.grams } }
     func spool(_ id: UUID) -> Spool? { spools.first { $0.id == id } }
     func isLow(_ s: Spool) -> Bool { s.remainingG <= settings.lowThresholdG }
