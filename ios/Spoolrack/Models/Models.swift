@@ -183,6 +183,16 @@ enum SpoolStyle: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+extension Spool {
+    /// Every word in the query must appear somewhere in the spool's brand, line, color, type, location or notes.
+    func matches(search query: String) -> Bool {
+        let words = query.lowercased().split(whereSeparator: \.isWhitespace)
+        guard !words.isEmpty else { return true }
+        let hay = [brand, line, color, material, location, notes].joined(separator: " ").lowercased()
+        return words.allSatisfy { hay.contains($0) }
+    }
+}
+
 /// Which app icon to show: the one matching the spool style, or the hamster.
 enum AppIconChoice: String, Codable, CaseIterable, Identifiable {
     case spool, hamster

@@ -399,3 +399,14 @@ final class AppIconChoiceTests: XCTestCase {
     }
 }
 
+final class SpoolSearchTests: XCTestCase {
+    func testEveryWordMustMatch() {
+        var s = Spool(); s.brand = "Bambu Lab"; s.material = "PLA"; s.color = "Jade White"; s.notes = "dry box 2"
+        XCTAssertTrue(s.matches(search: ""))
+        XCTAssertTrue(s.matches(search: "bambu white"))
+        XCTAssertTrue(s.matches(search: "  PLA  jade "))
+        XCTAssertTrue(s.matches(search: "dry"))
+        XCTAssertFalse(s.matches(search: "bambu petg"))
+    }
+}
+

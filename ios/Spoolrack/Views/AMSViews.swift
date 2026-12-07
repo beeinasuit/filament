@@ -36,11 +36,17 @@ struct SlotView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
     let slot: String
+    @State private var query = ""
+
+    private var available: [Spool] {
+        RackSort.rainbow.sorted(store.shelf.filter { $0.amsSlot == nil || !store.amsSlots.contains($0.amsSlot!) })
+            .filter { $0.matches(search: query) }
+    }
 
     var body: some View {
         NavigationStack {
             List {
-                if let s = store.spool(inSlot: slot) {
+                if let s = store.spool(inSlot: slot), query.isEmpty {
                     Section("Loaded") {
                         HStack(spacing: 12) {
                             SpoolDisc(spool: s, size: 44)
@@ -53,7 +59,10 @@ struct SlotView: View {
                     }
                 }
                 Section("Load a spool into \(slot)") {
-                    ForEach(RackSort.rainbow.sorted(store.shelf.filter { $0.amsSlot == nil || !store.amsSlots.contains($0.amsSlot!) })) { s in
+                    if available.isEmpty {
+                        Text(query.isEmpty ? "No spools available." : "No spools match “\(query)”.").foregroundStyle(.secondary)
+                    }
+                    ForEach(available) { s in
                         Button {
                             store.load(s.id, into: slot); dismiss()
                         } label: {
@@ -72,8 +81,9 @@ struct SlotView: View {
             }
             .navigationTitle("AMS \(slot)")
             .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Brand, color, type…")
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
         }
-        .presentationDetents([.medium, .large])
+        .presentationDetents([.large])
     }
 }

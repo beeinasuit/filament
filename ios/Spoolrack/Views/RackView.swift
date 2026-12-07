@@ -50,7 +50,7 @@ struct RackView: View {
             && (brand == nil || s.brand == brand)
             && (colorFamily == nil || ColorFamily.of(s) == colorFamily)
             && (!lowOnly || store.isLow(s))
-            && (q.isEmpty || [s.brand, s.line, s.color, s.material, s.location, s.notes].joined(separator: " ").lowercased().contains(q))
+            && s.matches(search: q)
         }
         return list
     }
