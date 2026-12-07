@@ -209,7 +209,7 @@ final class RetentionTests: XCTestCase {
     }
     func testOldSpoolWithoutJobsDecodes() throws {
         let id = UUID().uuidString
-        let json = #"{"id":"\#(id)","brand":"A","line":"","material":"PLA","color":"","hex":"#888888","colorFamily":"auto","sizeG":1000,"remainingG":500,"spoolType":"plastic","location":"","notes":"","drying":"","nozzleTemp":"","bedTemp":"","tagWritten":false,"createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-01T00:00:00Z"}"#
+        let json = ##"{"id":"\##(id)","brand":"A","line":"","material":"PLA","color":"","hex":"#888888","colorFamily":"auto","sizeG":1000,"remainingG":500,"spoolType":"plastic","location":"","notes":"","drying":"","nozzleTemp":"","bedTemp":"","tagWritten":false,"createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-01T00:00:00Z"}"##
         let s = try Store.decoder.decode(Spool.self, from: Data(json.utf8))
         XCTAssertNil(s.jobs)
     }
