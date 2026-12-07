@@ -15,6 +15,30 @@ extension Color {
     }
 }
 
+extension SpoolStyle {
+    var face: Color {
+        switch self {
+        case .white: return Color(white: 0.96)
+        case .black: return Color(white: 0.14)
+        case .cardboard: return Color(red: 0.80, green: 0.63, blue: 0.43)
+        }
+    }
+    var edge: Color {
+        switch self {
+        case .white: return Color(white: 0.80)
+        case .black: return Color(white: 0.06)
+        case .cardboard: return Color(red: 0.62, green: 0.45, blue: 0.28)
+        }
+    }
+    var hub: Color {
+        switch self {
+        case .white: return Color(white: 0.78)
+        case .black: return Color(white: 0.22)
+        case .cardboard: return Color(red: 0.68, green: 0.50, blue: 0.32)
+        }
+    }
+}
+
 enum Palette {
     static let rainbow: [Color] = ["#ff5a5a", "#ffbe46", "#f2e94e", "#5ad278", "#5096ff", "#aa6eff"].map { Color(hex: $0) }
 }

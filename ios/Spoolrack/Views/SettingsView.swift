@@ -14,6 +14,29 @@ struct SettingsView: View {
         @Bindable var store = store
         NavigationStack {
             Form {
+                Section {
+                    Picker("Spool", selection: $store.settings.spoolStyle) {
+                        ForEach(SpoolStyle.allCases) { Text($0.label).tag($0) }
+                    }.pickerStyle(.segmented)
+                    HStack(spacing: 14) {
+                        ForEach(SpoolStyle.allCases) { st in
+                            VStack(spacing: 4) {
+                                ZStack {
+                                    Circle().fill(st.face)
+                                    Circle().stroke(st.edge, lineWidth: 3)
+                                    Circle().fill(st.hub).frame(width: 18, height: 18)
+                                    Circle().fill(Color(.systemBackground)).frame(width: 9, height: 9)
+                                }
+                                .frame(width: 52, height: 52)
+                                .overlay(Circle().stroke(Color.accentColor, lineWidth: store.settings.spoolStyle == st ? 3 : 0).padding(-4))
+                                Text(st.label).font(.caption2)
+                            }
+                            .onTapGesture { store.settings.spoolStyle = st }
+                        }
+                    }.frame(maxWidth: .infinity)
+                } header: { Text("Spool style") } footer: {
+                    Text("Sets the flange on the rack and swaps the app icon to match. iOS will tell you the icon changed.")
+                }
                 Section("Stock") {
                     Stepper("Low-stock at \(Int(store.settings.lowThresholdG)) g", value: $store.settings.lowThresholdG, in: 0...1000, step: 25)
                     Toggle("Show grams under each spool", isOn: $store.settings.showGrams)
@@ -42,6 +65,9 @@ struct SettingsView: View {
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
             .onAppear { exportURL = store.exportFileURL() }
             .onChange(of: store.settings) { _, _ in store.save() }
+            .onChange(of: store.settings.spoolStyle) { _, style in
+                UIApplication.shared.setAlternateIconName(style.alternateIconName)
+            }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
                 do {
                     let url = try result.get()

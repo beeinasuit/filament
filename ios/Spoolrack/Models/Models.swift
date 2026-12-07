@@ -100,10 +100,35 @@ struct WishItem: Identifiable, Codable, Hashable {
     var createdAt = Date()
 }
 
+/// Which spool the user owns / likes to see. Drives the rack artwork and the app icon.
+enum SpoolStyle: String, Codable, CaseIterable, Identifiable {
+    case white, black, cardboard
+    var id: String { rawValue }
+    var label: String { rawValue.capitalized }
+    /// Name of the alternate app icon set; nil is the primary (white) icon.
+    var alternateIconName: String? {
+        switch self {
+        case .white: return nil
+        case .black: return "AppIconBlack"
+        case .cardboard: return "AppIconCardboard"
+        }
+    }
+}
+
 struct Settings: Codable, Hashable {
     var lowThresholdG: Double = 150
     var amsUnits = 1
     var showGrams = false
+    var spoolStyle: SpoolStyle = .white
+
+    init() {}
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        lowThresholdG = try c.decodeIfPresent(Double.self, forKey: .lowThresholdG) ?? 150
+        amsUnits = try c.decodeIfPresent(Int.self, forKey: .amsUnits) ?? 1
+        showGrams = try c.decodeIfPresent(Bool.self, forKey: .showGrams) ?? false
+        spoolStyle = try c.decodeIfPresent(SpoolStyle.self, forKey: .spoolStyle) ?? .white
+    }
 }
 
 /// Everything persisted to disk (and exported as a backup).

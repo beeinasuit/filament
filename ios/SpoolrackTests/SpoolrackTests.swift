@@ -75,3 +75,16 @@ final class SpoolrackTests: XCTestCase {
         XCTAssertEqual(obj["min_temp"] as? Int, 230)
     }
 }
+
+final class SpoolStyleTests: XCTestCase {
+    func testOldSettingsWithoutStyleStillDecode() throws {
+        let s = try JSONDecoder().decode(Settings.self, from: Data(#"{"lowThresholdG":200,"amsUnits":2,"showGrams":true}"#.utf8))
+        XCTAssertEqual(s.spoolStyle, .white)
+        XCTAssertEqual(s.lowThresholdG, 200)
+    }
+    func testAlternateIconNames() {
+        XCTAssertNil(SpoolStyle.white.alternateIconName)
+        XCTAssertEqual(SpoolStyle.black.alternateIconName, "AppIconBlack")
+        XCTAssertEqual(SpoolStyle.cardboard.alternateIconName, "AppIconCardboard")
+    }
+}
