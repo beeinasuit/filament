@@ -267,10 +267,47 @@ final class Store {
             if let i = spools.firstIndex(where: { $0.id == it.spoolID }) {
                 spools[i].remainingG = ((spools[i].remainingG + it.grams) * 10).rounded() / 10
                 spools[i].jobs?.removeAll { $0.id == entry.id }
+                spools[i].updatedAt = Date()
             }
         }
         prints.removeAll { $0.id == entry.id }
         save()
+        scheduleSpoolmanSync()
+    }
+
+    /// Changes a logged print. `grams[k]` is the new amount for the entry's k-th filament; zero removes that filament.
+    /// The spools get the difference back (or lose more), and the job names kept on the spools are updated.
+    func editPrint(id: UUID, name: String, at: Date, seconds: Int?, grams: [Double]) {
+        guard let pi = prints.firstIndex(where: { $0.id == id }) else { return }
+        var entry = prints[pi]
+        let jobName = name.trimmingCharacters(in: .whitespaces)
+        var kept: [PrintItem] = []
+        var cost = 0.0
+        for (k, item) in entry.items.enumerated() {
+            let newG = k < grams.count ? max(0, (grams[k] * 10).rounded() / 10) : item.grams
+            if let i = spools.firstIndex(where: { $0.id == item.spoolID }) {
+                spools[i].remainingG = max(0, ((spools[i].remainingG + item.grams - newG) * 10).rounded() / 10)
+                spools[i].updatedAt = Date()
+                spools[i].jobs?.removeAll { $0.id == id }
+                if newG > 0, !jobName.isEmpty, jobName != Self.quickUseName {
+                    spools[i].jobs = (spools[i].jobs ?? []) + [SpoolJob(id: id, name: jobName, at: at, grams: newG)]
+                }
+                if newG > 0 { cost += newG * spools[i].pricePerGram }
+            }
+            if newG > 0 { var it = item; it.grams = newG; kept.append(it) }
+        }
+        if kept.isEmpty {
+            prints.remove(at: pi)
+        } else {
+            entry.name = name
+            entry.at = at
+            entry.seconds = seconds
+            entry.items = kept
+            entry.cost = (cost * 100).rounded() / 100
+            prints[pi] = entry
+        }
+        save()
+        prunePrints()
         scheduleSpoolmanSync()
     }
 

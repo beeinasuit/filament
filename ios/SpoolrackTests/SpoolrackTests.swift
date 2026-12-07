@@ -423,3 +423,32 @@ final class PrintSpoolsTests: XCTestCase {
     }
 }
 
+final class EditPrintTests: XCTestCase {
+    @MainActor private func setup() -> (Store, Spool, PrintEntry) {
+        let store = Store(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("e-\(UUID()).json"))
+        var s = Spool(); s.remainingG = 500; s.sizeG = 1000; store.add([s])
+        let e = store.logUsage(name: "Benchy", items: [(s.id, 20)], seconds: 600)!
+        return (store, s, e)
+    }
+    @MainActor func testChangingGramsAdjustsTheSpool() {
+        let (store, s, e) = setup()
+        XCTAssertEqual(store.spool(s.id)?.remainingG, 480)
+        store.editPrint(id: e.id, name: "Benchy v2", at: e.at, seconds: 900, grams: [35])
+        XCTAssertEqual(store.spool(s.id)?.remainingG, 465)
+        XCTAssertEqual(store.prints.first?.items.first?.grams, 35)
+        XCTAssertEqual(store.prints.first?.name, "Benchy v2")
+        XCTAssertEqual(store.prints.first?.seconds, 900)
+        XCTAssertEqual(store.spool(s.id)?.jobs?.first?.name, "Benchy v2")
+        XCTAssertEqual(store.spool(s.id)?.jobs?.first?.grams, 35)
+        store.editPrint(id: e.id, name: "Benchy v2", at: e.at, seconds: 900, grams: [10])
+        XCTAssertEqual(store.spool(s.id)?.remainingG, 490)      // gave 25 g back
+    }
+    @MainActor func testZeroGramsRemovesThePrint() {
+        let (store, s, e) = setup()
+        store.editPrint(id: e.id, name: "Benchy", at: e.at, seconds: nil, grams: [0])
+        XCTAssertTrue(store.prints.isEmpty)
+        XCTAssertEqual(store.spool(s.id)?.remainingG, 500)
+        XCTAssertTrue(store.spool(s.id)?.jobs?.isEmpty ?? true)
+    }
+}
+
