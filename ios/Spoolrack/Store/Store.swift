@@ -10,6 +10,9 @@ final class Store {
     var savedViews: [SavedView] = []
 
     let nfc = NFCManager()
+    let cloud = CloudSync()
+    var tombstones: [Tombstone] = []
+    private var savedAt = Date.distantPast
     private let fileURL: URL
 
     init(fileURL: URL? = nil) {
@@ -17,6 +20,22 @@ final class Store {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         self.fileURL = fileURL ?? dir.appendingPathComponent("spoolrack.json")
         load()
+        cloud.onRemote = { [weak self] in self?.mergeRemote($0) }
+        if UserDefaults.standard.bool(forKey: CloudSync.enabledKey) { cloud.start() }
+    }
+
+    // MARK: iCloud
+    func setCloudSync(_ on: Bool) {
+        UserDefaults.standard.set(on, forKey: CloudSync.enabledKey)
+        if on { cloud.start(); cloud.push(snapshot) } else { cloud.stop() }
+    }
+    private func mergeRemote(_ remote: Snapshot) {
+        let local = snapshot
+        let merged = SnapshotMerge.merge(local, remote)
+        guard !SnapshotMerge.sameContent(merged, local) else { return }
+        apply(merged); pruneHistory()
+        writeLocal()
+        if !SnapshotMerge.sameContent(merged, remote) { cloud.push(snapshot) }   // we have changes iCloud lacks
     }
 
     // MARK: Persistence
@@ -27,16 +46,23 @@ final class Store {
         backfillJobs()
         pruneHistory()
     }
+    /// Saves to disk, and to iCloud when sync is on.
     func save() {
+        savedAt = Date()
+        writeLocal()
+        if cloud.isRunning { cloud.push(snapshot) }
+    }
+    private func writeLocal() {
         guard let data = try? Self.encoder.encode(snapshot) else { return }
         try? data.write(to: fileURL, options: .atomic)
     }
     var snapshot: Snapshot {
         var s = Snapshot(settings: settings)
         s.spools = spools; s.prints = prints; s.wishlist = wishlist; s.savedViews = savedViews
+        s.tombstones = tombstones; s.savedAt = savedAt
         return s
     }
-    func apply(_ s: Snapshot) { settings = s.settings; spools = s.spools; prints = s.prints; wishlist = s.wishlist; savedViews = s.savedViews }
+    func apply(_ s: Snapshot) { settings = s.settings; spools = s.spools; prints = s.prints; wishlist = s.wishlist; savedViews = s.savedViews; tombstones = s.tombstones; savedAt = s.savedAt }
 
     static let encoder: JSONEncoder = { let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601; e.outputFormatting = [.prettyPrinted, .sortedKeys]; return e }()
     static let decoder: JSONDecoder = { let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601; return d }()
@@ -99,6 +125,8 @@ final class Store {
     func pruneGraveyard(now: Date = Date()) -> Int {
         guard let cutoff = settings.graveyardRetention.cutoff(from: now) else { return 0 }
         let before = spools.count
+        let expired = spools.filter { s in (s.retiredAt).map { $0 < cutoff } ?? false }
+        tombstones += expired.map { Tombstone(id: $0.id, at: now) }
         spools.removeAll { s in (s.retiredAt).map { $0 < cutoff } ?? false }
         if spools.count != before { save() }
         return before - spools.count
@@ -138,7 +166,7 @@ final class Store {
         save()
     }
     func add(_ list: [Spool]) { spools.append(contentsOf: list); save() }
-    func delete(_ id: UUID) { spools.removeAll { $0.id == id }; save() }
+    func delete(_ id: UUID) { spools.removeAll { $0.id == id }; tombstones.append(Tombstone(id: id, at: Date())); save() }
 
     func setRemaining(_ id: UUID, grams: Double) {
         guard let i = spools.firstIndex(where: { $0.id == id }) else { return }
@@ -206,7 +234,7 @@ final class Store {
         if let i = wishlist.firstIndex(where: { $0.id == w.id }) { wishlist[i] = w } else { wishlist.append(w) }
         save()
     }
-    func removeWish(_ id: UUID) { wishlist.removeAll { $0.id == id }; save() }
+    func removeWish(_ id: UUID) { wishlist.removeAll { $0.id == id }; tombstones.append(Tombstone(id: id, at: Date())); save() }
 
     // MARK: Saved views
     func saveView(_ v: SavedView) {
@@ -219,7 +247,7 @@ final class Store {
         } else { savedViews.append(v) }
         save()
     }
-    func deleteView(_ id: UUID) { savedViews.removeAll { $0.id == id }; save() }
+    func deleteView(_ id: UUID) { savedViews.removeAll { $0.id == id }; tombstones.append(Tombstone(id: id, at: Date())); save() }
 
     // MARK: Samples
     func addSampleRack() {

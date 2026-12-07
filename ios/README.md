@@ -22,3 +22,20 @@ Regenerate the icons with `python3 tools/make_icon.py <white|black|cardboard> <o
 - Use NTAG215/216 stickers (504/888 bytes). Our two-record message is about 150 bytes.
 - Bambu Lab's built-in RFID tags are Mifare Classic, which iOS can't read or write. Prusa's OpenPrintTag uses ISO 15693 and isn't supported yet.
 - Tapping a tag with the phone's home screen (background tag reading) needs a universal-link URL on a domain you own. For now, scan from inside the app.
+
+## Sharing a print from MakerWorld (and other slicers)
+Spoolrack appears in the share sheet for `.3mf` and `.gcode` files. In the MakerWorld app or site, download the print profile (3MF), tap **Share / Open in**, and pick Spoolrack. It reads the slicer's filament estimate per plate (`Metadata/slice_info.config` in a sliced Bambu/Orca 3MF, or the `; filament used [g]` header of a `.gcode`), suggests a spool for each filament by color and type, and logs the print.
+- A MakerWorld *link* can't be read: the page has no public API and the numbers load with JavaScript. Use the downloaded file.
+- An unsliced project has no gram figures. Spoolrack says so and lets you type them in.
+
+## QR labels
+Spool → *QR label*, or menu → *QR labels* for a printable PDF (14 per US Letter page). The QR holds the same `spoolrack://spool/<id>` link as the NFC tag, so the iPhone camera and the in-app scanner both open the spool.
+
+## iCloud sync
+Settings → iCloud. The library is a JSON file in the app's iCloud container; edits from every device are merged (newest edit to a spool wins; deletions are remembered). Enable the iCloud capability for container `iCloud.com.beeinasuit.spoolrack` in Xcode.
+
+## Spoolman sync
+Settings → Spoolman. Enter your server (`http://192.168.1.20:7912`) and tap *Sync now*: spools only on one side are copied across; for spools on both, the most recent change wins. Archived Spoolman spools are the graveyard. Local-network `http://` works; anything else needs `https://`.
+
+## Print costs
+Menu → *Print costs*: total spent, cost per print and per gram, a monthly chart, cost by material, and the priciest prints. It needs a price on each spool.

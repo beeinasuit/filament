@@ -54,7 +54,15 @@ enum ColorFamily: String, CaseIterable, Codable, Identifiable {
         return .pink
     }
 
-    /// (r, g, b, ...) are 0...1; returned as (r, g, lightness, hue°, saturation) for sorting/grouping.
+    /// Red, green, blue as 0...255, or nil for a malformed hex.
+    static func rgb(_ hex: String) -> (Double, Double, Double)? {
+        var s = hex.trimmingCharacters(in: .whitespaces)
+        if s.hasPrefix("#") { s.removeFirst() }
+        guard s.count == 6, let n = UInt32(s, radix: 16) else { return nil }
+        return (Double((n >> 16) & 255), Double((n >> 8) & 255), Double(n & 255))
+    }
+
+    /// Returns (r, g, lightness, hue°, saturation); r and g are 0...1; returned as (r, g, lightness, hue°, saturation) for sorting/grouping.
     static func hsl(_ hex: String) -> (Double, Double, Double, Double, Double)? {
         var s = hex.trimmingCharacters(in: .whitespaces)
         if s.hasPrefix("#") { s.removeFirst() }

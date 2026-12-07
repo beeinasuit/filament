@@ -10,12 +10,18 @@ settings:
     MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
     DEVELOPMENT_TEAM: ""   # set your team ID (NFC capability needs a paid account)
+packages:
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation
+    from: 0.9.19
 targets:
   Spoolrack:
     type: application
     platform: iOS
     sources:
       - path: Spoolrack
+    dependencies:
+      - package: ZIPFoundation
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.beeinasuit.spoolrack
@@ -37,6 +43,27 @@ targets:
           - CFBundleURLName: com.beeinasuit.spoolrack
             CFBundleURLSchemes: [spoolrack]
         UIFileSharingEnabled: false
+        NSCameraUsageDescription: Spoolrack scans QR labels on your filament spools.
+        NSLocalNetworkUsageDescription: Spoolrack can sync with a Spoolman server on your network.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        UTImportedTypeDeclarations:
+          - UTTypeIdentifier: com.beeinasuit.spoolrack.3mf
+            UTTypeDescription: 3MF print file
+            UTTypeConformsTo: [public.data, public.zip-archive]
+            UTTypeTagSpecification:
+              public.filename-extension: ["3mf"]
+              public.mime-type: ["model/3mf"]
+          - UTTypeIdentifier: com.beeinasuit.spoolrack.gcode
+            UTTypeDescription: G-code file
+            UTTypeConformsTo: [public.plain-text]
+            UTTypeTagSpecification:
+              public.filename-extension: ["gcode"]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Sliced print file
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.beeinasuit.spoolrack.3mf, com.beeinasuit.spoolrack.gcode]
   SpoolrackTests:
     type: bundle.unit-test
     platform: iOS

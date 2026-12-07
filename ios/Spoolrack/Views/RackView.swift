@@ -4,12 +4,20 @@ enum Route: Identifiable, Hashable {
     case detail(UUID)
     case add(Spool?, wish: UUID?)
     case slot(String)
+    case importPrint(PrintEstimate)
+    case labels(UUID?)
+    case scanQR
+    case costs
     case log, history, wish, settings, weighGuide
     var id: String {
         switch self {
         case .detail(let i): return "detail-\(i)"
         case .add(let s, let w): return "add-\(s?.id.uuidString ?? "new")-\(w?.uuidString ?? "")"
         case .slot(let s): return "slot-\(s)"
+        case .importPrint(let e): return "import-\(e.id)"
+        case .labels(let i): return "labels-\(i?.uuidString ?? "all")"
+        case .scanQR: return "scanqr"
+        case .costs: return "costs"
         case .log: return "log"
         case .history: return "history"
         case .wish: return "wish"
@@ -98,8 +106,11 @@ struct RackView: View {
             .searchable(text: $query, prompt: "Brand, color, notes…")
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button { scan() } label: { Image(systemName: "wave.3.right.circle") }
-                        .accessibilityLabel("Scan NFC tag")
+                    Menu {
+                        Button { scan() } label: { Label("Scan NFC tag", systemImage: "wave.3.right") }
+                        Button { route = .scanQR } label: { Label("Scan QR label", systemImage: "qrcode.viewfinder") }
+                    } label: { Image(systemName: "wave.3.right.circle") }
+                        .accessibilityLabel("Scan a spool")
                     Menu {
                         Picker("Sort", selection: $sort) { ForEach(RackSort.allCases) { Text($0.rawValue).tag($0) } }
                         Picker("Racks", selection: Binding(get: { store.settings.rackGroup }, set: { store.settings.rackGroup = $0; store.save() })) {
@@ -130,6 +141,8 @@ struct RackView: View {
                         Divider()
                         Button { route = .weighGuide } label: { Label("How to weigh a spool", systemImage: "scalemass") }
                         Button { route = .history } label: { Label("Print history", systemImage: "clock.arrow.circlepath") }
+                        Button { route = .costs } label: { Label("Print costs", systemImage: "dollarsign.circle") }
+                        Button { route = .labels(nil) } label: { Label("QR labels", systemImage: "qrcode") }
                         Button { route = .settings } label: { Label("Settings", systemImage: "gearshape") }
                     } label: { Image(systemName: "line.3.horizontal.decrease.circle") }
                 }
@@ -140,9 +153,8 @@ struct RackView: View {
                 Button("OK", role: .cancel) {}
             } message: { Text(alertMessage ?? "") }
             .onOpenURL { url in
-                if let id = SpoolTag.spoolID(from: url) {
-                    if store.spool(id) != nil { route = .detail(id) } else { alertMessage = "That tag belongs to a spool that isn't in this app." }
-                }
+                if url.isFileURL { openFile(url) }
+                else { open(code: url.absoluteString) }
             }
         }
     }
@@ -182,12 +194,36 @@ struct RackView: View {
         case .detail(let id): SpoolDetailView(spoolID: id, route: $route)
         case .add(let prefill, let wish): SpoolFormView(spool: prefill, wishID: wish)
         case .slot(let slot): SlotView(slot: slot)
+        case .importPrint(let e): ImportPrintView(estimate: e)
+        case .labels(let id): LabelSheetView(preselected: id)
+        case .scanQR: QRScanSheet { code in open(code: code) }
+        case .costs: CostStatsView()
         case .log: LogPrintView()
         case .history: HistoryView()
         case .wish: WishListView(route: $route)
         case .settings: SettingsView()
         case .weighGuide: WeighView(spool: nil)
         }
+    }
+
+    /// A spoolrack:// link from an NFC tag or a QR label.
+    private func open(code: String) {
+        guard let url = URL(string: code), let id = SpoolTag.spoolID(from: url) else { alertMessage = "That code isn't a Spoolrack label."; return }
+        if store.spool(id) != nil { route = .detail(id) } else { alertMessage = "That label belongs to a spool that isn't in this app." }
+    }
+
+    /// A .3mf or .gcode shared to Spoolrack from MakerWorld, Files, a slicer, AirDrop…
+    private func openFile(_ url: URL) {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            // Copy first: the shared file can disappear, and ZIP reading wants a stable path.
+            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "-" + url.lastPathComponent)
+            try? FileManager.default.removeItem(at: tmp)
+            try FileManager.default.copyItem(at: url, to: tmp)
+            defer { try? FileManager.default.removeItem(at: tmp) }
+            route = .importPrint(try PrintFileParser.parse(fileURL: tmp))
+        } catch { alertMessage = error.localizedDescription }
     }
 
     private func scan() {

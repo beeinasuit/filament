@@ -102,6 +102,8 @@ struct Spool: Identifiable, Codable, Hashable {
     var retiredAt: Date? = nil
     /// Named prints made with this spool. Optional so older saved data still decodes.
     var jobs: [SpoolJob]? = nil
+    /// Id of the matching spool in a Spoolman server, once synced.
+    var spoolmanID: Int? = nil
 
     var title: String {
         let t = [brand, line].filter { !$0.isEmpty }.joined(separator: " ")
@@ -205,6 +207,8 @@ struct SavedView: Identifiable, Codable, Hashable {
     }
 }
 
+struct Tombstone: Codable, Hashable { var id: UUID; var at: Date }
+
 /// Everything persisted to disk (and exported as a backup).
 struct Snapshot: Codable {
     var app = "spoolrack"
@@ -214,6 +218,10 @@ struct Snapshot: Codable {
     var prints: [PrintEntry] = []
     var wishlist: [WishItem] = []
     var savedViews: [SavedView] = []
+    /// Deleted items, so a deletion on one device isn't undone by another during iCloud sync.
+    var tombstones: [Tombstone] = []
+    /// When this snapshot was last changed by the user. Newest snapshot wins for settings.
+    var savedAt = Date.distantPast
 
     init(settings: Settings = Settings()) { self.settings = settings }
     init(from decoder: Decoder) throws {
@@ -225,6 +233,8 @@ struct Snapshot: Codable {
         prints = try c.decodeIfPresent([PrintEntry].self, forKey: .prints) ?? []
         wishlist = try c.decodeIfPresent([WishItem].self, forKey: .wishlist) ?? []
         savedViews = try c.decodeIfPresent([SavedView].self, forKey: .savedViews) ?? []
+        tombstones = try c.decodeIfPresent([Tombstone].self, forKey: .tombstones) ?? []
+        savedAt = try c.decodeIfPresent(Date.self, forKey: .savedAt) ?? .distantPast
     }
 }
 

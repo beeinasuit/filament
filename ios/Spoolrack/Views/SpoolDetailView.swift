@@ -54,6 +54,7 @@ struct SpoolDetailView: View {
                         Button { writeTag(s) } label: {
                             Label(s.tagWritten ? "Rewrite NFC tag" : "Write NFC tag", systemImage: "wave.3.right")
                         }
+                        Button { route = .labels(s.id) } label: { Label("QR label", systemImage: "qrcode") }
                         if let slot = s.amsSlot, store.amsSlots.contains(slot) {
                             Button("Loaded in AMS \(slot) · Change") { route = .slot(slot) }
                             Button("Unload from AMS", role: .destructive) { store.unload(s.id) }

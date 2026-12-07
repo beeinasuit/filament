@@ -45,7 +45,10 @@ struct LogPrintView: View {
                             lines = store.amsSlots.compactMap { store.spool(inSlot: $0) }.map { Line(spoolID: $0.id) }
                         }
                     }
-                } header: { Text("Filament used (grams from your slicer)") }
+                } header: { Text("Filament used (grams from your slicer)") } footer: {
+                    let est = parsed.reduce(0.0) { $0 + $1.1 * (store.spool($1.0)?.pricePerGram ?? 0) }
+                    if est > 0 { Text("Estimated cost \(est.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD")))") }
+                }
             }
             .navigationTitle("Log a print").navigationBarTitleDisplayMode(.inline)
             .toolbar {

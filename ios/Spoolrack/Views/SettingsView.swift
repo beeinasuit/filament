@@ -10,6 +10,10 @@ struct SettingsView: View {
     @State private var message: String?
     @State private var confirmClear = false
     @State private var pendingRetention: Retention?
+    @AppStorage(CloudSync.enabledKey) private var icloudOn = false
+    @AppStorage("spoolmanURL") private var spoolmanURL = ""
+    @State private var spoolmanStatus = ""
+    @State private var spoolmanBusy = false
 
     var body: some View {
         @Bindable var store = store
@@ -75,6 +79,26 @@ struct SettingsView: View {
                          ? "Retired spools and print log entries are deleted right away. Nothing is kept."
                          : "Applies to the graveyard and the print log. Older entries are removed after this long. Job names live on each spool, so they're kept for as long as it is.")
                 }
+                Section {
+                    Toggle("Sync with iCloud", isOn: $icloudOn)
+                    if icloudOn {
+                        LabeledContent("Status", value: store.cloud.status)
+                        if let t = store.cloud.lastSync { LabeledContent("Last sync", value: t.formatted(date: .omitted, time: .shortened)) }
+                    }
+                } header: { Text("iCloud") } footer: {
+                    Text("Keeps your spools, prints, wish list and favorites in step across your devices. Changes on two devices are merged, and the newest edit to a spool wins.")
+                }
+                Section {
+                    TextField("Server, e.g. http://192.168.1.20:7912", text: $spoolmanURL)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
+                    Button { runSpoolman(test: true) } label: { Text("Test connection") }.disabled(spoolmanURL.isEmpty || spoolmanBusy)
+                    Button { runSpoolman(test: false) } label: {
+                        HStack { Text("Sync now"); if spoolmanBusy { Spacer(); ProgressView() } }
+                    }.disabled(spoolmanURL.isEmpty || spoolmanBusy)
+                    if !spoolmanStatus.isEmpty { Text(spoolmanStatus).font(.footnote).foregroundStyle(.secondary) }
+                } header: { Text("Spoolman") } footer: {
+                    Text("Two-way sync with a Spoolman server. Spools only on one side are copied across. For spools on both, the most recent change wins. Spoolman's archived spools are your graveyard.")
+                }
                 Section("Backup") {
                     if let exportURL { ShareLink("Export backup", item: exportURL) }
                     Button("Import backup…") { importing = true }
@@ -89,6 +113,7 @@ struct SettingsView: View {
             .toolbar { ToolbarItem(placement: .topBarTrailing) { Button("Done") { dismiss() } } }
             .onAppear { exportURL = store.exportFileURL() }
             .onChange(of: store.settings) { _, _ in store.save() }
+            .onChange(of: icloudOn) { _, on in store.setCloudSync(on) }
             .onChange(of: store.settings.spoolStyle) { _, style in
                 UIApplication.shared.setAlternateIconName(style.alternateIconName)
             }
@@ -123,6 +148,17 @@ struct SettingsView: View {
             .alert("Spoolrack", isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
                 Button("OK", role: .cancel) {}
             } message: { Text(message ?? "") }
+        }
+    }
+
+    private func runSpoolman(test: Bool) {
+        spoolmanBusy = true; spoolmanStatus = test ? "Connecting…" : "Syncing…"
+        Task {
+            defer { spoolmanBusy = false }
+            do {
+                if test { spoolmanStatus = "Connected to " + (try await SpoolmanClient(address: spoolmanURL).ping()) }
+                else { spoolmanStatus = (try await SpoolmanSync.run(store: store, address: spoolmanURL)).summary }
+            } catch { spoolmanStatus = error.localizedDescription }
         }
     }
 
