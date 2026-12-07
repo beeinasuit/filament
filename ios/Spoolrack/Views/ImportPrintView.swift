@@ -24,7 +24,7 @@ struct ImportPrintView: View {
     private var loaded: Set<UUID> { Set(store.amsSlots.compactMap { store.spool(inSlot: $0)?.id }) }
     private func chosen(_ f: FilamentUse) -> Spool? {
         if let id = picks[f.id], let s = store.spool(id) { return s }
-        return SpoolMatcher.best(for: f, copies: copies, in: store.shelf, loaded: loaded)
+        return SpoolMatcher.best(for: f, copies: copies, in: store.printSpools, loaded: loaded)
     }
     private var items: [(UUID, Double)] { plate.filaments.compactMap { f in chosen(f).map { ($0.id, grams(f)) } }.filter { $0.1 > 0 } }
     private var cost: Double { items.reduce(0) { $0 + $1.1 * (store.spool($1.0)?.pricePerGram ?? 0) } }
@@ -58,8 +58,15 @@ struct ImportPrintView: View {
                                 Text(f.type).font(.headline)
                                 Spacer()
                                 if estimate.needsSlicing {
-                                    TextField("g", text: Binding(get: { manualGrams[f.id] ?? "" }, set: { manualGrams[f.id] = $0 }))
-                                        .keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 70)
+                                    HStack(spacing: 4) {
+                                        TextField("0", text: Binding(get: { manualGrams[f.id] ?? "" }, set: { manualGrams[f.id] = $0 }))
+                                            .keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 56)
+                                        Text("g").foregroundStyle(.secondary)
+                                    }
+                                    .padding(.horizontal, 10).padding(.vertical, 8)
+                                    .background(RoundedRectangle(cornerRadius: 8).fill(Color(.tertiarySystemFill)))
+                                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.accentColor.opacity(0.7), lineWidth: 1))
+                                    .accessibilityLabel("Grams used")
                                 } else {
                                     Text(Grams.format(grams(f))).font(.headline.monospacedDigit())
                                 }
@@ -108,7 +115,7 @@ struct ImportPrintView: View {
     }
 
     private func candidates(for f: FilamentUse) -> [Spool] {
-        store.shelf.sorted { SpoolMatcher.colorDistance(f.colorHex, $0.hex) < SpoolMatcher.colorDistance(f.colorHex, $1.hex) }
+        store.printSpools.sorted { SpoolMatcher.colorDistance(f.colorHex, $0.hex) < SpoolMatcher.colorDistance(f.colorHex, $1.hex) }
             .sorted { SpoolMatcher.sameFamily(f.type, $0.material) && !SpoolMatcher.sameFamily(f.type, $1.material) }
     }
 

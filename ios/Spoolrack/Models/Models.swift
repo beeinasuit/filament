@@ -209,6 +209,8 @@ enum RackGroup: String, Codable, CaseIterable, Identifiable {
 struct Settings: Codable, Hashable {
     var lowThresholdG: Double = 150
     var amsUnits = 1
+    /// When spools are loaded in the AMS, the print screens offer only those.
+    var amsOnlyForPrints = true
     var showGrams = false
     var spoolStyle: SpoolStyle = .white
     var appIcon: AppIconChoice = .spool
@@ -223,6 +225,7 @@ struct Settings: Codable, Hashable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         lowThresholdG = try c.decodeIfPresent(Double.self, forKey: .lowThresholdG) ?? 150
         amsUnits = try c.decodeIfPresent(Int.self, forKey: .amsUnits) ?? 1
+        amsOnlyForPrints = try c.decodeIfPresent(Bool.self, forKey: .amsOnlyForPrints) ?? true
         showGrams = try c.decodeIfPresent(Bool.self, forKey: .showGrams) ?? false
         spoolStyle = try c.decodeIfPresent(SpoolStyle.self, forKey: .spoolStyle) ?? .white
         appIcon = try c.decodeIfPresent(AppIconChoice.self, forKey: .appIcon) ?? .spool

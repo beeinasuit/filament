@@ -410,3 +410,16 @@ final class SpoolSearchTests: XCTestCase {
     }
 }
 
+final class PrintSpoolsTests: XCTestCase {
+    @MainActor func testOnlyAMSSpoolsOfferedWhenLoaded() {
+        let store = Store(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("p-\(UUID()).json"))
+        var a = Spool(), b = Spool(), c = Spool(); a.color = "A"; b.color = "B"; c.color = "C"
+        store.add([a, b, c])
+        XCTAssertEqual(store.printSpools.count, 3)              // nothing loaded: everything
+        store.load(a.id, into: "A1"); store.load(b.id, into: "A2")
+        XCTAssertEqual(Set(store.printSpools.map(\.id)), [a.id, b.id])
+        store.settings.amsOnlyForPrints = false
+        XCTAssertEqual(store.printSpools.count, 3)              // switched off: everything again
+    }
+}
+

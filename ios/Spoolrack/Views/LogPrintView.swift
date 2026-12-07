@@ -8,6 +8,7 @@ struct LogPrintView: View {
     @State private var name = ""
     @State private var lines: [Line] = [Line()]
     @State private var minutes = ""
+    @FocusState private var focused: UUID?
     private let active: ActivePrint?
 
     /// Pass the running print to finish it: name, filament and time are filled in.
@@ -19,6 +20,13 @@ struct LogPrintView: View {
             _lines = State(initialValue: a.items.map { Line(spoolID: $0.spoolID, grams: String(format: "%g", ($0.grams * 10).rounded() / 10)) })
         }
         _minutes = State(initialValue: String(max(1, Int((Date().timeIntervalSince(a.startedAt) / 60).rounded()))))
+    }
+
+    /// The spools to offer for a line: AMS spools when any are loaded, plus whatever the line already has.
+    private func choices(for line: Line) -> [Spool] {
+        var list = store.printSpools
+        if let id = line.spoolID, !list.contains(where: { $0.id == id }), let s = store.spool(id) { list.append(s) }
+        return RackSort.rainbow.sorted(list)
     }
 
     private var parsed: [(UUID, Double)] {
@@ -54,11 +62,23 @@ struct LogPrintView: View {
                         HStack {
                             Picker("Spool", selection: $l.spoolID) {
                                 Text("Choose…").tag(UUID?.none)
-                                ForEach(RackSort.rainbow.sorted(store.shelf)) { s in
-                                    Text("\(s.color.isEmpty ? s.title : s.color) · \(s.title)").tag(UUID?.some(s.id))
+                                ForEach(choices(for: l)) { s in
+                                    Text("\(s.amsSlot.map { $0 + " · " } ?? "")\(s.color.isEmpty ? s.title : s.color) · \(s.title)").tag(UUID?.some(s.id))
                                 }
                             }.labelsHidden()
-                            TextField("g", text: $l.grams).keyboardType(.decimalPad).multilineTextAlignment(.trailing).frame(width: 64)
+                            HStack(spacing: 4) {
+                                TextField("0", text: $l.grams)
+                                    .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                                    .focused($focused, equals: l.id)
+                                    .frame(width: 56)
+                                Text("g").foregroundStyle(.secondary)
+                            }
+                            .padding(.horizontal, 10).padding(.vertical, 8)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(Color(.tertiarySystemFill)))
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.accentColor.opacity(0.7), lineWidth: 1))
+                            .contentShape(Rectangle())
+                            .onTapGesture { focused = l.id }
+                            .accessibilityLabel("Grams used")
                         }
                         if let id = l.spoolID, let s = store.spool(id), let g = Double(l.grams), g > 0 {
                             let after = s.remainingG - g
@@ -68,12 +88,12 @@ struct LogPrintView: View {
                     }
                     .onDelete { lines.remove(atOffsets: $0); if lines.isEmpty { lines = [Line()] } }
                     Button("Add filament") { lines.append(Line()) }
-                    if !store.amsSlots.compactMap({ store.spool(inSlot: $0) }).isEmpty {
+                    if !store.loadedSpools.isEmpty {
                         Button("Fill from AMS") {
                             lines = store.amsSlots.compactMap { store.spool(inSlot: $0) }.map { Line(spoolID: $0.id) }
                         }
                     }
-                } header: { Text("Filament used (grams from your slicer)") } footer: {
+                } header: { Text("Filament used: pick the spool, then tap the box to enter grams") } footer: {
                     let est = parsed.reduce(0.0) { $0 + $1.1 * (store.spool($1.0)?.pricePerGram ?? 0) }
                     if est > 0 { Text("Estimated cost \(est.formatted(.currency(code: Locale.current.currency?.identifier ?? "USD")))") }
                 }

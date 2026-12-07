@@ -280,6 +280,10 @@ final class Store {
         return (0..<min(4, max(1, settings.amsUnits))).flatMap { u in (1...4).map { "\(letters[u])\($0)" } }
     }
     func spool(inSlot slot: String) -> Spool? { spools.first { $0.amsSlot == slot } }
+    /// Spools currently sitting in an AMS slot.
+    var loadedSpools: [Spool] { amsSlots.compactMap { spool(inSlot: $0) } }
+    /// What to offer when choosing filament for a print: just the AMS spools when any are loaded (and the setting is on), otherwise the whole shelf.
+    var printSpools: [Spool] { settings.amsOnlyForPrints && !loadedSpools.isEmpty ? loadedSpools : shelf }
     func load(_ id: UUID, into slot: String) {
         for i in spools.indices where spools[i].amsSlot == slot { spools[i].amsSlot = nil }
         if let i = spools.firstIndex(where: { $0.id == id }) { spools[i].amsSlot = slot }

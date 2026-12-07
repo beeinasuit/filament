@@ -59,10 +59,13 @@ struct SettingsView: View {
                     Stepper("Low-stock at \(Int(store.settings.lowThresholdG)) g", value: $store.settings.lowThresholdG, in: 0...1000, step: 25)
                     Toggle("Show grams under each spool", isOn: $store.settings.showGrams)
                 }
-                Section("Bambu AMS") {
+                Section {
                     Picker("AMS units", selection: $store.settings.amsUnits) {
                         ForEach(1...4, id: \.self) { Text("\($0) unit\($0 > 1 ? "s" : "") (\($0 * 4) slots)").tag($0) }
                     }
+                    Toggle("Only offer AMS spools when printing", isOn: $store.settings.amsOnlyForPrints)
+                } header: { Text("Bambu AMS") } footer: {
+                    Text("When spools are loaded in the AMS, the print screens list just those. With nothing loaded, every spool is listed.")
                 }
                 Section("NFC tags") {
                     Label(NFCManager.isAvailable ? "NFC is available on this iPhone" : "NFC isn't available here", systemImage: "wave.3.right")
