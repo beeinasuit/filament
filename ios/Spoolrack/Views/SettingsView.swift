@@ -12,8 +12,7 @@ struct SettingsView: View {
     @State private var pendingRetention: Retention?
     @AppStorage(CloudSync.enabledKey) private var icloudOn = false
     @AppStorage("spoolmanURL") private var spoolmanURL = ""
-    @State private var spoolmanStatus = ""
-    @State private var spoolmanBusy = false
+    @AppStorage(Store.spoolmanAutoKey) private var spoolmanAuto = false
 
     var body: some View {
         @Bindable var store = store
@@ -91,13 +90,15 @@ struct SettingsView: View {
                 Section {
                     TextField("Server, e.g. http://192.168.1.20:7912", text: $spoolmanURL)
                         .textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(.URL)
-                    Button { runSpoolman(test: true) } label: { Text("Test connection") }.disabled(spoolmanURL.isEmpty || spoolmanBusy)
-                    Button { runSpoolman(test: false) } label: {
-                        HStack { Text("Sync now"); if spoolmanBusy { Spacer(); ProgressView() } }
-                    }.disabled(spoolmanURL.isEmpty || spoolmanBusy)
-                    if !spoolmanStatus.isEmpty { Text(spoolmanStatus).font(.footnote).foregroundStyle(.secondary) }
+                    Toggle("Sync automatically", isOn: $spoolmanAuto).disabled(spoolmanURL.isEmpty)
+                    Button { testSpoolman() } label: { Text("Test connection") }.disabled(spoolmanURL.isEmpty || store.spoolmanBusy)
+                    Button { Task { await store.syncSpoolman() } } label: {
+                        HStack { Text("Sync now"); if store.spoolmanBusy { Spacer(); ProgressView() } }
+                    }.disabled(spoolmanURL.isEmpty || store.spoolmanBusy)
+                    if !store.spoolmanStatus.isEmpty { Text(store.spoolmanStatus).font(.footnote).foregroundStyle(.secondary) }
+                    if let t = store.spoolmanLast { LabeledContent("Last sync", value: t.formatted(date: .omitted, time: .shortened)) }
                 } header: { Text("Spoolman") } footer: {
-                    Text("Two-way sync with a Spoolman server. Spools only on one side are copied across. For spools on both, the most recent change wins. Spoolman's archived spools are your graveyard.")
+                    Text("Two-way sync with a Spoolman server. With automatic sync on, it runs a few seconds after you log, retire or weigh a spool, and when you open the app. Spools only on one side are copied across. For spools on both, the most recent change wins. Spoolman's archived spools are your graveyard.")
                 }
                 Section("Backup") {
                     if let exportURL { ShareLink("Export backup", item: exportURL) }
@@ -151,14 +152,11 @@ struct SettingsView: View {
         }
     }
 
-    private func runSpoolman(test: Bool) {
-        spoolmanBusy = true; spoolmanStatus = test ? "Connecting…" : "Syncing…"
+    private func testSpoolman() {
+        store.spoolmanStatus = "Connecting…"
         Task {
-            defer { spoolmanBusy = false }
-            do {
-                if test { spoolmanStatus = "Connected to " + (try await SpoolmanClient(address: spoolmanURL).ping()) }
-                else { spoolmanStatus = (try await SpoolmanSync.run(store: store, address: spoolmanURL)).summary }
-            } catch { spoolmanStatus = error.localizedDescription }
+            do { store.spoolmanStatus = "Connected to " + (try await SpoolmanClient(address: spoolmanURL).ping()) }
+            catch { store.spoolmanStatus = error.localizedDescription }
         }
     }
 

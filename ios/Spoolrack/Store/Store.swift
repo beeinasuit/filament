@@ -13,6 +13,15 @@ final class Store {
     let cloud = CloudSync()
     var tombstones: [Tombstone] = []
     private var savedAt = Date.distantPast
+
+    // Spoolman auto-sync state (the server address and the on/off switch live in UserDefaults, per device)
+    var spoolmanStatus = ""
+    var spoolmanBusy = false
+    var spoolmanLast: Date?
+    private var spoolmanTask: Task<Void, Never>?
+    private var spoolmanPending = false
+    static let spoolmanURLKey = "spoolmanURL"
+    static let spoolmanAutoKey = "spoolmanAuto"
     private let fileURL: URL
 
     init(fileURL: URL? = nil) {
@@ -22,6 +31,37 @@ final class Store {
         load()
         cloud.onRemote = { [weak self] in self?.mergeRemote($0) }
         if UserDefaults.standard.bool(forKey: CloudSync.enabledKey) { cloud.start() }
+    }
+
+    // MARK: Spoolman
+    var spoolmanAddress: String { (UserDefaults.standard.string(forKey: Self.spoolmanURLKey) ?? "").trimmingCharacters(in: .whitespaces) }
+    var spoolmanAutoOn: Bool { UserDefaults.standard.bool(forKey: Self.spoolmanAutoKey) && !spoolmanAddress.isEmpty }
+
+    /// Syncs a few seconds after the latest change, so logging several prints in a row is one round trip.
+    func scheduleSpoolmanSync() {
+        guard spoolmanAutoOn else { return }
+        spoolmanTask?.cancel()
+        spoolmanTask = Task {
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            if !Task.isCancelled { await syncSpoolman(quiet: true) }
+        }
+    }
+
+    func syncSpoolman(quiet: Bool = false) async {
+        if spoolmanBusy { spoolmanPending = true; return }   // run again when this one finishes
+        let address = spoolmanAddress
+        guard !address.isEmpty else { return }
+        spoolmanBusy = true
+        if !quiet { spoolmanStatus = "Syncing…" }
+        do {
+            let r = try await SpoolmanSync.run(store: self, address: address)
+            spoolmanLast = Date()
+            spoolmanStatus = r.summary
+        } catch {
+            spoolmanStatus = "Last sync failed: " + error.localizedDescription
+        }
+        spoolmanBusy = false
+        if spoolmanPending { spoolmanPending = false; await syncSpoolman(quiet: true) }
     }
 
     // MARK: iCloud
@@ -118,6 +158,7 @@ final class Store {
         spools[i].retiredAt = Date(); spools[i].amsSlot = nil; spools[i].updatedAt = Date()
         save()
         pruneGraveyard()   // with "Don't keep", the spool goes straight away
+        scheduleSpoolmanSync()
     }
 
     /// Deletes retired spools that have been in the graveyard longer than the retention setting allows.
@@ -173,6 +214,7 @@ final class Store {
         spools[i].remainingG = max(0, (grams * 10).rounded() / 10)
         spools[i].updatedAt = Date()
         save()
+        scheduleSpoolmanSync()
     }
 
     // MARK: Usage log
@@ -199,6 +241,7 @@ final class Store {
         prints.append(entry)
         save()
         prunePrints()   // with "Don't keep", the log entry goes right after the spools are updated
+        scheduleSpoolmanSync()
         return entry
     }
 
@@ -211,6 +254,7 @@ final class Store {
         }
         prints.removeAll { $0.id == entry.id }
         save()
+        scheduleSpoolmanSync()
     }
 
     // MARK: AMS

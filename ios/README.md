@@ -35,7 +35,7 @@ Spool → *QR label*, or menu → *QR labels* for a printable PDF (14 per US Let
 Settings → iCloud. The library is a JSON file in the app's iCloud container; edits from every device are merged (newest edit to a spool wins; deletions are remembered). Enable the iCloud capability for container `iCloud.com.beeinasuit.spoolrack` in Xcode.
 
 ## Spoolman sync
-Settings → Spoolman. Enter your server (`http://192.168.1.20:7912`) and tap *Sync now*: spools only on one side are copied across; for spools on both, the most recent change wins. Archived Spoolman spools are the graveyard. Local-network `http://` works; anything else needs `https://`.
+Settings → Spoolman. Enter your server (`http://192.168.1.20:7912`), turn on *Sync automatically* (it runs a few seconds after you log, retire or weigh a spool, and when you open the app) or tap *Sync now*: spools only on one side are copied across; for spools on both, the most recent change wins. Archived Spoolman spools are the graveyard. Local-network `http://` works; anything else needs `https://`.
 
 ## Print costs
 Menu → *Print costs*: total spent, cost per print and per gram, a monthly chart, cost by material, and the priciest prints. It needs a price on each spool.
