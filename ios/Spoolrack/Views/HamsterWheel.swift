@@ -1,0 +1,112 @@
+import SwiftUI
+
+/// The mascot: a hamster in a filament spool. Runs while a print is running.
+struct HamsterWheel: View {
+    enum Mood { case running, sleeping, tired }
+    var mood: Mood = .running
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    // Where the hamster sits inside the spool picture, as fractions of its size.
+    private let hamsterWidth = 0.34, centerX = 0.56, feetY = 0.76
+    private let frameAspect = 208.0 / 305.0      // height / width of the running frames
+    private let framesPerSecond = 10.0
+
+    var body: some View {
+        switch mood {
+        case .running: running
+        case .sleeping: Image("HamsterSleep").resizable().scaledToFit().accessibilityLabel("Sleeping hamster")
+        case .tired: Image("HamsterTired").resizable().scaledToFit().accessibilityLabel("Tired hamster")
+        }
+    }
+
+    private var running: some View {
+        TimelineView(.animation(minimumInterval: 1 / framesPerSecond, paused: reduceMotion)) { ctx in
+            let t = ctx.date.timeIntervalSinceReferenceDate
+            let frame = reduceMotion ? 1 : Int(t * framesPerSecond) % 6
+            let bob = reduceMotion ? 0 : sin(t * framesPerSecond * .pi / 3)
+            Image("WheelSpool").resizable().scaledToFit()
+                .overlay {
+                    GeometryReader { geo in
+                        let w = geo.size.width, h = geo.size.height
+                        let hw = w * hamsterWidth, hh = hw * frameAspect
+                        Image("HamsterRun\(frame)").resizable().scaledToFit()
+                            .frame(width: hw, height: hh)
+                            .position(x: w * centerX, y: h * feetY - hh / 2 + CGFloat(bob) * h * 0.006)
+                    }
+                }
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Hamster running in a spool")
+    }
+}
+
+/// Shown on the rack while a print is running.
+struct PrintBanner: View {
+    @Environment(Store.self) private var store
+    let active: ActivePrint
+    @Binding var route: Route?
+    @State private var confirmCancel = false
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            let elapsed = max(0, Int(ctx.date.timeIntervalSince(active.startedAt)))
+            HStack(spacing: 14) {
+                HamsterWheel().frame(width: 100, height: 100)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(active.name.isEmpty ? "Printing…" : active.name).font(.headline).lineLimit(1)
+                    if let est = active.estimatedSeconds, est > 0 {
+                        ProgressView(value: min(1, Double(elapsed) / Double(est)))
+                        Text("\(PrintTime.string(elapsed)) of \(PrintTime.string(est))\(elapsed > est ? " · running over" : "")")
+                            .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    } else {
+                        Text(PrintTime.string(elapsed)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        Button("Finish") { route = .finishPrint }.buttonStyle(.borderedProminent)
+                        Button("Cancel", role: .destructive) { confirmCancel = true }.buttonStyle(.bordered)
+                    }.controlSize(.small)
+                }
+            }
+            .padding(12)
+            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 18))
+        }
+        .confirmationDialog("Cancel this print timer?", isPresented: $confirmCancel, titleVisibility: .visible) {
+            Button("Cancel timer", role: .destructive) { store.endPrint() }
+            Button("Keep running", role: .cancel) {}
+        } message: { Text("Nothing is logged and no filament is deducted.") }
+    }
+}
+
+/// Start the timer for a print you're about to run.
+struct StartPrintView: View {
+    @Environment(Store.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var name = ""
+    @State private var hours = 0
+    @State private var minutes = 0
+
+    private var seconds: Int { hours * 3600 + minutes * 60 }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Job name (optional)", text: $name)
+                }
+                Section {
+                    Stepper("Hours: \(hours)", value: $hours, in: 0...99)
+                    Stepper("Minutes: \(minutes)", value: $minutes, in: 0...55, step: 5)
+                } header: { Text("Estimated print time") } footer: {
+                    Text("Your slicer shows this. Leave it at zero if you don't know. Tip: share a sliced file to Spoolrack and use “Start print timer” to fill in the name, time and filament for you.")
+                }
+            }
+            .navigationTitle("Start a print").navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Start") { store.startPrint(name: name, estimatedSeconds: seconds > 0 ? seconds : nil); dismiss() }
+                }
+            }
+        }
+    }
+}

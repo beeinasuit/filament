@@ -8,7 +8,7 @@ enum Route: Identifiable, Hashable {
     case labels(UUID?)
     case scanQR
     case costs
-    case log, history, wish, settings, weighGuide
+    case log, history, wish, settings, weighGuide, startPrint, finishPrint
     var id: String {
         switch self {
         case .detail(let i): return "detail-\(i)"
@@ -23,6 +23,8 @@ enum Route: Identifiable, Hashable {
         case .wish: return "wish"
         case .settings: return "settings"
         case .weighGuide: return "weigh"
+        case .startPrint: return "startprint"
+        case .finishPrint: return "finishprint"
         }
     }
 }
@@ -74,6 +76,7 @@ struct RackView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 26) {
                         StatsHeader()
+                        if let a = store.activePrint { PrintBanner(active: a, route: $route) }
                         RackControls(material: $material, brand: $brand, colorFamily: $colorFamily, lowOnly: $lowOnly, activeViewID: activeViewID, apply: applyView)
                         AMSStrip(route: $route)
                         if store.shelf.isEmpty {
@@ -181,6 +184,10 @@ struct RackView: View {
             Button { route = .log } label: {
                 Label("Log a print", systemImage: "printer.fill").frame(maxWidth: .infinity)
             }.buttonStyle(.borderedProminent)
+            if store.activePrint == nil {
+                Button { route = .startPrint } label: { Image(systemName: "play.fill") }
+                    .buttonStyle(.bordered).accessibilityLabel("Start a print")
+            }
             Button { route = .add(nil, wish: nil) } label: {
                 Label("Spool", systemImage: "plus")
             }.buttonStyle(.bordered)
@@ -204,6 +211,8 @@ struct RackView: View {
         case .wish: WishListView(route: $route)
         case .settings: SettingsView()
         case .weighGuide: WeighView(spool: nil)
+        case .startPrint: StartPrintView()
+        case .finishPrint: LogPrintView(active: store.activePrint)
         }
     }
 
@@ -366,9 +375,7 @@ struct EmptyRack: View {
     @Binding var route: Route?
     var body: some View {
         VStack(spacing: 14) {
-            HStack(spacing: 2) { ForEach(0..<6) { i in
-                RoundedRectangle(cornerRadius: 3).fill(Palette.rainbow[i]).frame(width: 18, height: 40 + CGFloat(i % 3) * 16)
-            } }
+            HamsterWheel(mood: .sleeping).frame(height: 130)
             Text("Your rack is empty").font(.headline)
             Text("Add a spool, or fill the rack with a few samples to see how it looks.")
                 .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)

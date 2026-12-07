@@ -127,6 +127,34 @@ struct PrintEntry: Identifiable, Codable, Hashable {
     var name = ""
     var items: [PrintItem] = []
     var cost: Double = 0
+    /// How long the print took (or the slicer's estimate), when known.
+    var seconds: Int?
+}
+
+/// A filament line carried from an imported file into a running print.
+struct ActiveItem: Codable, Hashable { var spoolID: UUID; var grams: Double }
+
+/// A print the user has started in the app and not yet finished. Lives on this device only.
+struct ActivePrint: Codable, Hashable {
+    var id = UUID()
+    var name = ""
+    var startedAt = Date()
+    var estimatedSeconds: Int?
+    var items: [ActiveItem] = []
+}
+
+enum PrintTime {
+    /// "1:05:09" or "5:09".
+    static func string(_ seconds: Int) -> String {
+        let s = max(0, seconds)
+        let h = s / 3600, m = (s % 3600) / 60, sec = s % 60
+        return h > 0 ? String(format: "%d:%02d:%02d", h, m, sec) : String(format: "%d:%02d", m, sec)
+    }
+    /// "1 h 5 min" or "12 min".
+    static func words(_ seconds: Int) -> String {
+        let h = seconds / 3600, m = (seconds % 3600) / 60
+        return h > 0 ? "\(h) h \(m) min" : "\(max(m, seconds > 0 ? 1 : 0)) min"
+    }
 }
 
 struct WishItem: Identifiable, Codable, Hashable {

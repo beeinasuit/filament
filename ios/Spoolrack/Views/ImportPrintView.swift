@@ -94,7 +94,14 @@ struct ImportPrintView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Apply") { store.logUsage(name: name, items: items); dismiss() }.disabled(items.isEmpty)
+                    Button("Apply") { store.logUsage(name: name, items: items, seconds: plate.seconds.map { $0 * copies }); dismiss() }.disabled(items.isEmpty)
+                }
+                ToolbarItem(placement: .bottomBar) {
+                    Button {
+                        store.startPrint(name: name, estimatedSeconds: plate.seconds.map { $0 * copies },
+                                         items: items.map { ActiveItem(spoolID: $0.0, grams: $0.1) })
+                        dismiss()
+                    } label: { Label("Start print timer", systemImage: "play.fill") }.disabled(items.isEmpty)
                 }
             }
         }
@@ -105,8 +112,5 @@ struct ImportPrintView: View {
             .sorted { SpoolMatcher.sameFamily(f.type, $0.material) && !SpoolMatcher.sameFamily(f.type, $1.material) }
     }
 
-    private func duration(_ s: Int) -> String {
-        let h = s / 3600, m = (s % 3600) / 60
-        return h > 0 ? "\(h) h \(m) min" : "\(m) min"
-    }
+    private func duration(_ s: Int) -> String { PrintTime.words(s) }
 }

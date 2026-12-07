@@ -334,3 +334,30 @@ final class SpoolmanMappingTests: XCTestCase {
         XCTAssertThrowsError(try SpoolmanClient(address: "  "))
     }
 }
+
+final class PrintTimerTests: XCTestCase {
+    @MainActor func testStartLogAndEnd() {
+        let store = Store(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("t-\(UUID()).json"))
+        var s = Spool(); s.remainingG = 500; store.add([s])
+        store.startPrint(name: "Benchy", estimatedSeconds: 3600, items: [ActiveItem(spoolID: s.id, grams: 10)])
+        XCTAssertEqual(store.activePrint?.estimatedSeconds, 3600)
+        let e = store.logUsage(name: "Benchy", items: [(s.id, 10)], seconds: 3500)
+        XCTAssertEqual(e?.seconds, 3500)
+        XCTAssertEqual(store.spool(s.id)?.remainingG, 490)
+        store.endPrint()
+        XCTAssertNil(store.activePrint)
+        UserDefaults.standard.removeObject(forKey: Store.activePrintKey)
+    }
+    func testOldPrintEntryWithoutSecondsDecodes() throws {
+        let json = ##"{"id":"\##(UUID().uuidString)","at":"2025-01-01T00:00:00Z","name":"x","items":[],"cost":0}"##
+        let e = try Store.decoder.decode(PrintEntry.self, from: Data(json.utf8))
+        XCTAssertNil(e.seconds)
+    }
+    func testClockFormats() {
+        XCTAssertEqual(PrintTime.string(3909), "1:05:09")
+        XCTAssertEqual(PrintTime.string(309), "5:09")
+        XCTAssertEqual(PrintTime.words(3900), "1 h 5 min")
+        XCTAssertEqual(PrintTime.words(720), "12 min")
+    }
+}
+

@@ -7,6 +7,19 @@ struct LogPrintView: View {
     struct Line: Identifiable { var id = UUID(); var spoolID: UUID?; var grams = "" }
     @State private var name = ""
     @State private var lines: [Line] = [Line()]
+    @State private var minutes = ""
+    private let active: ActivePrint?
+
+    /// Pass the running print to finish it: name, filament and time are filled in.
+    init(active: ActivePrint? = nil) {
+        self.active = active
+        guard let a = active else { return }
+        _name = State(initialValue: a.name)
+        if !a.items.isEmpty {
+            _lines = State(initialValue: a.items.map { Line(spoolID: $0.spoolID, grams: String(format: "%g", ($0.grams * 10).rounded() / 10)) })
+        }
+        _minutes = State(initialValue: String(max(1, Int((Date().timeIntervalSince(a.startedAt) / 60).rounded()))))
+    }
 
     private var parsed: [(UUID, Double)] {
         lines.compactMap { l in
@@ -21,6 +34,13 @@ struct LogPrintView: View {
                 Section {
                     TextField("Job name (optional)", text: $name)
                 } footer: { Text("Named jobs are listed on a spool's headstone in the graveyard once it's retired.") }
+                Section {
+                    HStack {
+                        Text("Print time (minutes)")
+                        Spacer()
+                        TextField("optional", text: $minutes).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 90)
+                    }
+                } footer: { Text(active == nil ? "Saved with the print in your history." : "Time since you started the print. Adjust it if you forgot to tap Finish.") }
                 Section {
                     ForEach($lines) { $l in
                         HStack {
@@ -54,7 +74,11 @@ struct LogPrintView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Apply") { store.logUsage(name: name, items: parsed); dismiss() }.disabled(parsed.isEmpty)
+                    Button(active == nil ? "Apply" : "Finish") {
+                        store.logUsage(name: name, items: parsed, seconds: Int(minutes).map { $0 * 60 })
+                        if active != nil { store.endPrint() }
+                        dismiss()
+                    }.disabled(parsed.isEmpty)
                 }
             }
         }
@@ -84,6 +108,7 @@ struct HistoryView: View {
                                 Text(Grams.format(it.grams)).font(.subheadline.monospacedDigit())
                             }
                         }
+                        if let sec = p.seconds, sec > 0 { Text("Print time \(PrintTime.words(sec))").font(.caption).foregroundStyle(.secondary) }
                         if p.cost > 0 { Text(String(format: "Cost $%.2f", p.cost)).font(.caption).foregroundStyle(.secondary) }
                     }
                     .swipeActions { Button("Undo", role: .destructive) { store.undo(p) } }

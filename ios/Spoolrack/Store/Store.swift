@@ -8,6 +8,9 @@ final class Store {
     var wishlist: [WishItem] = []
     var settings = Settings()
     var savedViews: [SavedView] = []
+    /// The print currently running (started in the app). Kept per device, not synced.
+    var activePrint: ActivePrint?
+    static let activePrintKey = "activePrint"
 
     let nfc = NFCManager()
     let cloud = CloudSync()
@@ -29,8 +32,21 @@ final class Store {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         self.fileURL = fileURL ?? dir.appendingPathComponent("spoolrack.json")
         load()
+        if let d = UserDefaults.standard.data(forKey: Self.activePrintKey) { activePrint = try? Self.decoder.decode(ActivePrint.self, from: d) }
         cloud.onRemote = { [weak self] in self?.mergeRemote($0) }
         if UserDefaults.standard.bool(forKey: CloudSync.enabledKey) { cloud.start() }
+    }
+
+    // MARK: Running print
+    func startPrint(name: String, estimatedSeconds: Int?, items: [ActiveItem] = []) {
+        activePrint = ActivePrint(name: name.trimmingCharacters(in: .whitespaces), estimatedSeconds: estimatedSeconds, items: items)
+        persistActivePrint()
+    }
+    /// Ends the running print without logging it (either after logging, or cancelled).
+    func endPrint() { activePrint = nil; persistActivePrint() }
+    private func persistActivePrint() {
+        if let a = activePrint, let d = try? Self.encoder.encode(a) { UserDefaults.standard.set(d, forKey: Self.activePrintKey) }
+        else { UserDefaults.standard.removeObject(forKey: Self.activePrintKey) }
     }
 
     // MARK: Spoolman
@@ -219,10 +235,11 @@ final class Store {
 
     // MARK: Usage log
     @discardableResult
-    func logUsage(name: String, items: [(UUID, Double)]) -> PrintEntry? {
+    func logUsage(name: String, items: [(UUID, Double)], seconds: Int? = nil) -> PrintEntry? {
         var merged: [UUID: Double] = [:]
         for (id, g) in items where g > 0 { merged[id, default: 0] += g }
         var entry = PrintEntry(name: name)
+        entry.seconds = seconds
         let jobName = name.trimmingCharacters(in: .whitespaces)
         for (id, g) in merged {
             guard let i = spools.firstIndex(where: { $0.id == id }) else { continue }
