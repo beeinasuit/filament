@@ -144,6 +144,7 @@ struct RackView: View {
                         Toggle("Show grams", isOn: Binding(get: { store.settings.showGrams }, set: { store.settings.showGrams = $0; store.save() }))
                         Divider()
                         Button { route = .weighGuide } label: { Label("How to weigh a spool", systemImage: "scalemass") }
+                        Button { route = .log } label: { Label("Log a finished print", systemImage: "printer") }
                         Button { route = .history } label: { Label("Print history", systemImage: "clock.arrow.circlepath") }
                         Button { route = .costs } label: { Label("Print costs", systemImage: "dollarsign.circle") }
                         Button { route = .labels(nil) } label: { Label("QR labels", systemImage: "qrcode") }
@@ -185,14 +186,10 @@ struct RackView: View {
                 Button { route = .startPrint } label: {
                     Label("Start print", systemImage: "play.fill").frame(maxWidth: .infinity)
                 }.buttonStyle(.borderedProminent)
-                Button { route = .log } label: { Label("Log", systemImage: "printer.fill") }
-                    .buttonStyle(.bordered).accessibilityLabel("Log a print")
             } else {
                 Button { route = .finishPrint } label: {
                     Label("Finish print", systemImage: "checkmark.circle.fill").frame(maxWidth: .infinity)
                 }.buttonStyle(.borderedProminent)
-                Button { route = .log } label: { Label("Log", systemImage: "printer.fill") }
-                    .buttonStyle(.bordered).accessibilityLabel("Log a print")
             }
             Button { route = .add(nil, wish: nil) } label: {
                 Label("Spool", systemImage: "plus")
@@ -217,7 +214,7 @@ struct RackView: View {
         case .wish: WishListView(route: $route)
         case .settings: SettingsView()
         case .weighGuide: WeighView(spool: nil)
-        case .startPrint: StartPrintView()
+        case .startPrint: StartPrintView(logInstead: { route = .log })
         case .finishPrint: LogPrintView(active: store.activePrint)
         }
     }

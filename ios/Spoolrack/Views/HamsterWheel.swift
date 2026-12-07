@@ -77,13 +77,15 @@ struct PrintBanner: View {
     }
 }
 
-/// Start the timer for a print you're about to run.
+/// Start the timer for a print you're about to run. The filament chosen here is carried to the log screen when you finish.
 struct StartPrintView: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
+    var logInstead: () -> Void = {}
     @State private var name = ""
     @State private var hours = 0
     @State private var minutes = 0
+    @State private var lines: [FilamentLine] = [FilamentLine()]
 
     private var seconds: Int { hours * 3600 + minutes * 60 }
 
@@ -94,20 +96,30 @@ struct StartPrintView: View {
                     TextField("Job name (optional)", text: $name)
                     ScreenshotImportButton { r in
                         if let secs = r.seconds { hours = min(99, secs / 3600); minutes = min(55, ((secs % 3600) / 60 / 5) * 5) }
+                        let g = r.filamentGrams
+                        if !g.isEmpty { lines = FilamentLine.merge(lines, adding: g) }
                     }
                 }
                 Section {
                     Stepper("Hours: \(hours)", value: $hours, in: 0...99)
                     Stepper("Minutes: \(minutes)", value: $minutes, in: 0...55, step: 5)
                 } header: { Text("Estimated print time") } footer: {
-                    Text("Your slicer shows this. Leave it at zero if you don't know. Tip: share a sliced file to Spoolrack and use “Start print timer” to fill in the name, time and filament for you.")
+                    Text("Your slicer shows this. Leave it at zero if you don't know.")
+                }
+                FilamentLinesSection(lines: $lines)
+                Section {
+                    Button("Already finished? Log it instead") { logInstead() }
                 }
             }
             .navigationTitle("Start a print").navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Start") { store.startPrint(name: name, estimatedSeconds: seconds > 0 ? seconds : nil); dismiss() }
+                    Button("Start") {
+                        store.startPrint(name: name, estimatedSeconds: seconds > 0 ? seconds : nil,
+                                         items: FilamentLine.parsed(lines).map { ActiveItem(spoolID: $0.0, grams: $0.1) })
+                        dismiss()
+                    }
                 }
             }
         }
