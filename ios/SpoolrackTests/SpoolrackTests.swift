@@ -1,0 +1,77 @@
+import XCTest
+@testable import Spoolrack
+
+final class SpoolrackTests: XCTestCase {
+    func testWeighMath() {
+        XCTAssertEqual(Grams.remaining(scale: 780, tare: 230), 550)
+        XCTAssertEqual(Grams.remaining(scale: 100, tare: 230), 0)
+        XCTAssertEqual(Grams.remaining(scale: 1300, tare: 230, size: 1000), 1000)
+    }
+
+    func testWindRadiusBounds() {
+        XCTAssertEqual(windRadius(fraction: 1), 1, accuracy: 0.0001)
+        XCTAssertEqual(windRadius(fraction: 0), 0.36, accuracy: 0.0001)
+        XCTAssertLessThan(windRadius(fraction: 0.25), windRadius(fraction: 0.5))
+    }
+
+    func testColorFamilies() {
+        var s = Spool(); s.hex = "#d93a3a"; XCTAssertEqual(ColorFamily.of(s), .red)
+        s.hex = "#2f6fe0"; XCTAssertEqual(ColorFamily.of(s), .blue)
+        s.hex = "#888888"; s.color = "Silk Gold"; XCTAssertEqual(ColorFamily.of(s), .yellow)
+        s.color = "Celestial Rainbow"; XCTAssertEqual(ColorFamily.of(s), .multi)
+        s.colorFamily = "Pink"; XCTAssertEqual(ColorFamily.of(s), .pink)
+    }
+
+    func testRainbowSortPutsRedBeforeBlueBeforeBlack() {
+        func mk(_ hex: String) -> Spool { var s = Spool(); s.hex = hex; return s }
+        let sorted = RackSort.rainbow.sorted([mk("#1b1b1d"), mk("#2f6fe0"), mk("#d93a3a")])
+        XCTAssertEqual(sorted.map(\.hex), ["#d93a3a", "#2f6fe0", "#1b1b1d"])
+    }
+
+    @MainActor func testLogUsageAndUndo() {
+        let store = Store(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("t-\(UUID()).json"))
+        var s = Spool(); s.price = 20; store.add([s])
+        let entry = store.logUsage(name: "Benchy", items: [(s.id, 100), (s.id, 50)])
+        XCTAssertEqual(store.spool(s.id)?.remainingG, 850)
+        XCTAssertEqual(entry?.cost ?? 0, 3.0, accuracy: 0.001)
+        store.undo(entry!)
+        XCTAssertEqual(store.spool(s.id)?.remainingG, 1000)
+    }
+
+    func testWebBackupImport() throws {
+        let json = """
+        {"app":"filament-inventory","version":2,"threshold":200,"ams":{"units":2},
+         "spools":[{"id":"7b1c1f5e-0000-4000-8000-000000000001","brand":"Polymaker","line":"PolyLite","material":"PLA",
+         "color":"Green","hex":"#2f9e55","sizeG":1000,"remainingG":640,"price":"9.89","purchaseDate":"2025-03-01","createdAt":1700000000000,"amsSlot":"A1"}],
+         "prints":[],"wishlist":[{"id":"w1","color":"Silk Gold","hex":"#d4af37","material":"PLA"}]}
+        """
+        let snap = try BackupImport.snapshot(from: Data(json.utf8))
+        XCTAssertEqual(snap.settings.lowThresholdG, 200)
+        XCTAssertEqual(snap.settings.amsUnits, 2)
+        XCTAssertEqual(snap.spools.first?.remainingG, 640)
+        XCTAssertEqual(snap.spools.first?.price, 9.89)
+        XCTAssertEqual(snap.spools.first?.amsSlot, "A1")
+        XCTAssertNotNil(snap.spools.first?.purchaseDate)
+        XCTAssertEqual(snap.wishlist.first?.color, "Silk Gold")
+    }
+
+    func testSnapshotRoundTrip() throws {
+        var snap = Snapshot(); snap.spools = [Spool()]
+        let data = try Store.encoder.encode(snap)
+        XCTAssertEqual(try BackupImport.snapshot(from: data).spools.count, 1)
+    }
+
+    func testTagURL() {
+        let id = UUID()
+        XCTAssertEqual(SpoolTag.spoolID(from: SpoolTag.url(for: id)), id)
+        XCTAssertNil(SpoolTag.spoolID(from: URL(string: "https://example.com/spool/\(id)")!))
+    }
+
+    func testOpenSpoolJSON() throws {
+        var s = Spool(); s.brand = "Polymaker"; s.material = "PETG"; s.hex = "#2f6fe0"; s.nozzleTemp = "240"
+        let obj = try JSONSerialization.jsonObject(with: SpoolTag.openSpoolJSON(for: s)!) as! [String: Any]
+        XCTAssertEqual(obj["protocol"] as? String, "openspool")
+        XCTAssertEqual(obj["color_hex"] as? String, "2F6FE0")
+        XCTAssertEqual(obj["min_temp"] as? Int, 230)
+    }
+}

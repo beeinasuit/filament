@@ -1,0 +1,145 @@
+import Foundation
+import Observation
+
+@MainActor @Observable
+final class Store {
+    var spools: [Spool] = []
+    var prints: [PrintEntry] = []
+    var wishlist: [WishItem] = []
+    var settings = Settings()
+
+    let nfc = NFCManager()
+    private let fileURL: URL
+
+    init(fileURL: URL? = nil) {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        self.fileURL = fileURL ?? dir.appendingPathComponent("spoolrack.json")
+        load()
+    }
+
+    // MARK: Persistence
+    private func load() {
+        guard let data = try? Data(contentsOf: fileURL),
+              let snap = try? Self.decoder.decode(Snapshot.self, from: data) else { return }
+        apply(snap)
+    }
+    func save() {
+        guard let data = try? Self.encoder.encode(snapshot) else { return }
+        try? data.write(to: fileURL, options: .atomic)
+    }
+    var snapshot: Snapshot { Snapshot(settings: settings, spools: spools, prints: prints, wishlist: wishlist) }
+    func apply(_ s: Snapshot) { settings = s.settings; spools = s.spools; prints = s.prints; wishlist = s.wishlist }
+
+    static let encoder: JSONEncoder = { let e = JSONEncoder(); e.dateEncodingStrategy = .iso8601; e.outputFormatting = [.prettyPrinted, .sortedKeys]; return e }()
+    static let decoder: JSONDecoder = { let d = JSONDecoder(); d.dateDecodingStrategy = .iso8601; return d }()
+
+    func exportFileURL() -> URL? {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("Spoolrack-backup.json")
+        guard let data = try? Self.encoder.encode(snapshot) else { return nil }
+        try? data.write(to: url, options: .atomic)
+        return url
+    }
+
+    // MARK: Queries
+    func spool(_ id: UUID) -> Spool? { spools.first { $0.id == id } }
+    func isLow(_ s: Spool) -> Bool { s.remainingG <= settings.lowThresholdG }
+    var totalRemainingG: Double { spools.reduce(0) { $0 + $1.remainingG } }
+    var valueLeft: Double { spools.reduce(0) { $0 + $1.pricePerGram * $1.remainingG } }
+    var lowCount: Int { spools.filter(isLow).count }
+    var materials: [String] { Array(Set(spools.map(\.material).filter { !$0.isEmpty })).sorted() }
+
+    // MARK: Spool edits
+    func upsert(_ spool: Spool) {
+        var s = spool; s.updatedAt = Date()
+        if let i = spools.firstIndex(where: { $0.id == s.id }) { spools[i] = s } else { spools.append(s) }
+        save()
+    }
+    func add(_ list: [Spool]) { spools.append(contentsOf: list); save() }
+    func delete(_ id: UUID) { spools.removeAll { $0.id == id }; save() }
+
+    func setRemaining(_ id: UUID, grams: Double) {
+        guard let i = spools.firstIndex(where: { $0.id == id }) else { return }
+        spools[i].remainingG = max(0, (grams * 10).rounded() / 10)
+        spools[i].updatedAt = Date()
+        save()
+    }
+
+    // MARK: Usage log
+    @discardableResult
+    func logUsage(name: String, items: [(UUID, Double)]) -> PrintEntry? {
+        var merged: [UUID: Double] = [:]
+        for (id, g) in items where g > 0 { merged[id, default: 0] += g }
+        var entry = PrintEntry(name: name)
+        for (id, g) in merged {
+            guard let i = spools.firstIndex(where: { $0.id == id }) else { continue }
+            let used = g
+            spools[i].remainingG = max(0, ((spools[i].remainingG - used) * 10).rounded() / 10)
+            spools[i].updatedAt = Date(); spools[i].lastUsedAt = Date()
+            entry.cost += used * spools[i].pricePerGram
+            entry.items.append(PrintItem(spoolID: id, grams: used,
+                                         label: "\(spools[i].color) · \(spools[i].title)", hex: spools[i].hex))
+        }
+        guard !entry.items.isEmpty else { return nil }
+        entry.cost = (entry.cost * 100).rounded() / 100
+        prints.append(entry)
+        save()
+        return entry
+    }
+
+    func undo(_ entry: PrintEntry) {
+        for it in entry.items {
+            if let i = spools.firstIndex(where: { $0.id == it.spoolID }) {
+                spools[i].remainingG = ((spools[i].remainingG + it.grams) * 10).rounded() / 10
+            }
+        }
+        prints.removeAll { $0.id == entry.id }
+        save()
+    }
+
+    // MARK: AMS
+    var amsSlots: [String] {
+        let letters = ["A", "B", "C", "D"]
+        return (0..<min(4, max(1, settings.amsUnits))).flatMap { u in (1...4).map { "\(letters[u])\($0)" } }
+    }
+    func spool(inSlot slot: String) -> Spool? { spools.first { $0.amsSlot == slot } }
+    func load(_ id: UUID, into slot: String) {
+        for i in spools.indices where spools[i].amsSlot == slot { spools[i].amsSlot = nil }
+        if let i = spools.firstIndex(where: { $0.id == id }) { spools[i].amsSlot = slot }
+        save()
+    }
+    func unload(_ id: UUID) {
+        if let i = spools.firstIndex(where: { $0.id == id }) { spools[i].amsSlot = nil }
+        save()
+    }
+
+    // MARK: Wish list
+    func upsert(_ w: WishItem) {
+        if let i = wishlist.firstIndex(where: { $0.id == w.id }) { wishlist[i] = w } else { wishlist.append(w) }
+        save()
+    }
+    func removeWish(_ id: UUID) { wishlist.removeAll { $0.id == id }; save() }
+
+    // MARK: Samples
+    func addSampleRack() {
+        let samples: [(String, String, String, String)] = [
+            ("Polymaker", "PolyLite PLA", "Red", "#d93a3a"), ("Polymaker", "PolyLite PLA", "Orange", "#f08a24"),
+            ("Prusament", "PLA", "Lipstick Red", "#c1272d"), ("Hatchbox", "PLA", "Yellow", "#f2cc2e"),
+            ("Bambu Lab", "PLA Basic", "Bambu Green", "#3f8e43"), ("Elegoo", "PLA", "Lime", "#9bd13f"),
+            ("Bambu Lab", "PLA Basic", "Cyan", "#00a6d6"), ("Sunlu", "PETG", "Blue", "#2f6fe0"),
+            ("Polymaker", "PolyTerra", "Lavender Purple", "#9b7fd4"), ("Elegoo", "PLA", "Pink", "#ec6fb0"),
+            ("Anycubic", "PLA", "White", "#f4f4f1"), ("Prusament", "PETG", "Galaxy Silver", "#9ea3aa"),
+            ("Anycubic", "PLA", "Black", "#1b1b1d"), ("Polymaker", "Panchroma Matte", "Pastel Beige", "#e2d3b8"),
+        ]
+        let fractions: [Double] = [1, 0.8, 0.45, 0.9, 0.2, 0.65, 1, 0.5, 0.33, 0.12, 0.75, 1, 0.4, 0.95]
+        var t = Date()
+        let list = zip(samples, fractions).map { (s, f) -> Spool in
+            t = t.addingTimeInterval(1)
+            var sp = Spool(); sp.brand = s.0; sp.line = s.1; sp.color = s.2; sp.hex = s.3
+            sp.material = s.1.contains("PETG") ? "PETG" : "PLA"
+            sp.remainingG = (1000 * f).rounded(); sp.createdAt = t
+            return sp
+        }
+        add(list)
+    }
+}

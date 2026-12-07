@@ -1,0 +1,224 @@
+import SwiftUI
+
+enum Route: Identifiable, Hashable {
+    case detail(UUID)
+    case add(Spool?, wish: UUID?)
+    case slot(String)
+    case log, history, wish, settings, weighGuide
+    var id: String {
+        switch self {
+        case .detail(let i): return "detail-\(i)"
+        case .add(let s, let w): return "add-\(s?.id.uuidString ?? "new")-\(w?.uuidString ?? "")"
+        case .slot(let s): return "slot-\(s)"
+        case .log: return "log"
+        case .history: return "history"
+        case .wish: return "wish"
+        case .settings: return "settings"
+        case .weighGuide: return "weigh"
+        }
+    }
+}
+
+struct RackView: View {
+    @Environment(Store.self) private var store
+    @Environment(\.colorScheme) private var scheme
+    @State private var query = ""
+    @State private var material: String?
+    @State private var sort: RackSort = .rainbow
+    @State private var lowOnly = false
+    @State private var route: Route?
+    @State private var alertMessage: String?
+
+    private var visible: [Spool] {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        let list = store.spools.filter { s in
+            (material == nil || s.material == material)
+            && (!lowOnly || store.isLow(s))
+            && (q.isEmpty || [s.brand, s.line, s.color, s.material, s.location, s.notes].joined(separator: " ").lowercased().contains(q))
+        }
+        return sort.sorted(list)
+    }
+
+    var body: some View {
+        NavigationStack {
+            GeometryReader { geo in
+                let perRow = max(1, Int((geo.size.width - 40) / SpoolSlab.slot))
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 26) {
+                        StatsHeader()
+                        AMSStrip(route: $route)
+                        if store.spools.isEmpty {
+                            EmptyRack(route: $route)
+                        } else if visible.isEmpty {
+                            Text("No spools match.").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 40)
+                        } else {
+                            ForEach(rows(perRow: perRow)) { row in
+                                RackRow(spools: row.spools, route: $route)
+                            }
+                        }
+                        WishStrip(route: $route)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                    .padding(.bottom, 110)
+                }
+            }
+            .background(wall.ignoresSafeArea())
+            .navigationTitle("Spoolrack")
+            .searchable(text: $query, prompt: "Brand, color, notes…")
+            .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button { scan() } label: { Image(systemName: "wave.3.right.circle") }
+                        .accessibilityLabel("Scan NFC tag")
+                    Menu {
+                        Picker("Sort", selection: $sort) { ForEach(RackSort.allCases) { Text($0.rawValue).tag($0) } }
+                        Picker("Type", selection: $material) {
+                            Text("All types").tag(String?.none)
+                            ForEach(store.materials, id: \.self) { Text($0).tag(String?.some($0)) }
+                        }
+                        Toggle("Low stock only", isOn: $lowOnly)
+                        Toggle("Show grams", isOn: Binding(get: { store.settings.showGrams }, set: { store.settings.showGrams = $0; store.save() }))
+                        Divider()
+                        Button { route = .weighGuide } label: { Label("How to weigh a spool", systemImage: "scalemass") }
+                        Button { route = .history } label: { Label("Print history", systemImage: "clock.arrow.circlepath") }
+                        Button { route = .settings } label: { Label("Settings", systemImage: "gearshape") }
+                    } label: { Image(systemName: "line.3.horizontal.decrease.circle") }
+                }
+            }
+            .safeAreaInset(edge: .bottom) { bottomBar }
+            .sheet(item: $route) { r in sheetContent(r) }
+            .alert("Spoolrack", isPresented: Binding(get: { alertMessage != nil }, set: { if !$0 { alertMessage = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(alertMessage ?? "") }
+            .onOpenURL { url in
+                if let id = SpoolTag.spoolID(from: url) {
+                    if store.spool(id) != nil { route = .detail(id) } else { alertMessage = "That tag belongs to a spool that isn't in this app." }
+                }
+            }
+        }
+    }
+
+    // MARK: Pieces
+    private struct Row: Identifiable { let id: UUID; let spools: [Spool] }
+    private func rows(perRow: Int) -> [Row] {
+        let list = visible
+        return stride(from: 0, to: list.count, by: perRow).map { i in
+            let chunk = Array(list[i..<min(i + perRow, list.count)])
+            return Row(id: chunk[0].id, spools: chunk)
+        }
+    }
+
+    private var wall: some View {
+        LinearGradient(colors: scheme == .dark
+                       ? [Color(red: 0.10, green: 0.11, blue: 0.14), Color(red: 0.06, green: 0.07, blue: 0.09)]
+                       : [Color(red: 0.96, green: 0.95, blue: 0.93), Color(red: 0.90, green: 0.89, blue: 0.87)],
+                       startPoint: .top, endPoint: .bottom)
+    }
+
+    private var bottomBar: some View {
+        HStack(spacing: 12) {
+            Button { route = .log } label: {
+                Label("Log a print", systemImage: "printer.fill").frame(maxWidth: .infinity)
+            }.buttonStyle(.borderedProminent)
+            Button { route = .add(nil, wish: nil) } label: {
+                Label("Spool", systemImage: "plus")
+            }.buttonStyle(.bordered)
+        }
+        .controlSize(.large)
+        .padding(.horizontal, 20).padding(.vertical, 10)
+        .background(.ultraThinMaterial)
+    }
+
+    @ViewBuilder private func sheetContent(_ r: Route) -> some View {
+        switch r {
+        case .detail(let id): SpoolDetailView(spoolID: id, route: $route)
+        case .add(let prefill, let wish): SpoolFormView(spool: prefill, wishID: wish)
+        case .slot(let slot): SlotView(slot: slot)
+        case .log: LogPrintView()
+        case .history: HistoryView()
+        case .wish: WishListView(route: $route)
+        case .settings: SettingsView()
+        case .weighGuide: WeighView(spool: nil)
+        }
+    }
+
+    private func scan() {
+        store.nfc.begin(.read, prompt: "Hold your iPhone near a spool tag.") { result in
+            switch result {
+            case .failure(let f): if let m = f.errorDescription { alertMessage = m }
+            case .success(let msg):
+                switch SpoolTag.parse(msg) {
+                case .spool(let id):
+                    if store.spool(id) != nil { route = .detail(id) } else { alertMessage = "That tag belongs to a spool that isn't in this app." }
+                case .openSpool(let info):
+                    var s = Spool(); s.brand = info.brand; s.material = info.type; s.hex = info.colorHex
+                    if let t = info.maxTemp.map({ $0 - 10 }) { s.nozzleTemp = String(t) }
+                    route = .add(s, wish: nil)
+                case .empty: alertMessage = "This tag is empty. Open a spool and choose “Write NFC tag”."
+                case .unknown: alertMessage = "This tag isn't a spool tag."
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Rack row
+struct RackRow: View {
+    @Environment(Store.self) private var store
+    let spools: [Spool]
+    @Binding var route: Route?
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            RackRod().offset(y: SpoolSlab.height / 2 - 3)
+            HStack(alignment: .top, spacing: 0) {
+                ForEach(spools) { s in
+                    Button { route = .detail(s.id) } label: {
+                        SpoolSlab(spool: s, low: store.isLow(s), showGrams: store.settings.showGrams)
+                    }.buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(.bottom, store.settings.showGrams ? 14 : 0)
+    }
+}
+
+// MARK: - Stats
+struct StatsHeader: View {
+    @Environment(Store.self) private var store
+    var body: some View {
+        HStack(spacing: 10) {
+            stat("\(store.spools.count)", "spools")
+            stat(String(format: "%.1f kg", store.totalRemainingG / 1000), "left")
+            if store.valueLeft > 0 { stat(String(format: "$%.0f", store.valueLeft), "value") }
+            if store.lowCount > 0 { stat("\(store.lowCount)", "low", tint: .red) }
+        }
+    }
+    private func stat(_ v: String, _ l: String, tint: Color = .primary) -> some View {
+        VStack(spacing: 0) {
+            Text(v).font(.title3.weight(.semibold).monospacedDigit()).foregroundStyle(tint)
+            Text(l).font(.caption2).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 8)
+        .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+struct EmptyRack: View {
+    @Environment(Store.self) private var store
+    @Binding var route: Route?
+    var body: some View {
+        VStack(spacing: 14) {
+            HStack(spacing: 2) { ForEach(0..<6) { i in
+                RoundedRectangle(cornerRadius: 3).fill(Palette.rainbow[i]).frame(width: 18, height: 40 + CGFloat(i % 3) * 16)
+            } }
+            Text("Your rack is empty").font(.headline)
+            Text("Add a spool, or fill the rack with a few samples to see how it looks.")
+                .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Button("Add a spool") { route = .add(nil, wish: nil) }.buttonStyle(.borderedProminent)
+            Button("Add sample spools") { store.addSampleRack() }
+            Button("Import a backup") { route = .settings }
+        }
+        .frame(maxWidth: .infinity).padding(.vertical, 30)
+    }
+}
