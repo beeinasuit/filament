@@ -35,7 +35,7 @@ struct RackView: View {
 
     private var visible: [Spool] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-        let list = store.spools.filter { s in
+        let list = store.shelf.filter { s in
             (material == nil || s.material == material)
             && (brand == nil || s.brand == brand)
             && (colorFamily == nil || ColorFamily.of(s) == colorFamily)
@@ -67,7 +67,7 @@ struct RackView: View {
                         StatsHeader()
                         RackControls(material: $material, brand: $brand, colorFamily: $colorFamily, lowOnly: $lowOnly, activeViewID: activeViewID, apply: applyView)
                         AMSStrip(route: $route)
-                        if store.spools.isEmpty {
+                        if store.shelf.isEmpty {
                             EmptyRack(route: $route)
                         } else if visible.isEmpty {
                             Text("No spools match.").foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.top, 40)
@@ -307,7 +307,7 @@ struct StatsHeader: View {
     @Environment(Store.self) private var store
     var body: some View {
         HStack(spacing: 10) {
-            stat("\(store.spools.count)", "spools")
+            stat("\(store.shelf.count)", "spools")
             stat(String(format: "%.1f kg", store.totalRemainingG / 1000), "left")
             if store.valueLeft > 0 { stat(String(format: "$%.0f", store.valueLeft), "value") }
             if store.lowCount > 0 { stat("\(store.lowCount)", "low", tint: .red) }

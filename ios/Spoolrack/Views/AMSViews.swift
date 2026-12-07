@@ -53,7 +53,7 @@ struct SlotView: View {
                     }
                 }
                 Section("Load a spool into \(slot)") {
-                    ForEach(RackSort.rainbow.sorted(store.spools.filter { $0.amsSlot == nil || !store.amsSlots.contains($0.amsSlot!) })) { s in
+                    ForEach(RackSort.rainbow.sorted(store.shelf.filter { $0.amsSlot == nil || !store.amsSlots.contains($0.amsSlot!) })) { s in
                         Button {
                             store.load(s.id, into: slot); dismiss()
                         } label: {

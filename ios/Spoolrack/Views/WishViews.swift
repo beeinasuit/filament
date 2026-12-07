@@ -74,7 +74,7 @@ struct WishListView: View {
     private func similar(to w: WishItem) -> Spool? {
         var probe = Spool(); probe.hex = w.hex; probe.color = w.color
         let fam = ColorFamily.of(probe)
-        return store.spools.first { ColorFamily.of($0) == fam && (w.material == "Any" || $0.material == w.material) && $0.remainingG > 100 }
+        return store.shelf.first { ColorFamily.of($0) == fam && (w.material == "Any" || $0.material == w.material) && $0.remainingG > 100 }
     }
 }
 

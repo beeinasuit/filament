@@ -29,6 +29,13 @@ struct SpoolDetailView: View {
                     }
                     .listRowBackground(Color.clear)
 
+                    if s.remainingG <= 0 {
+                        Section {
+                            Button { store.retire(s.id); dismiss() } label: {
+                                Label("Empty. Lay it to rest in the graveyard", systemImage: "leaf")
+                            }
+                        } footer: { Text("Retired spools leave the rack but stay in Settings → Graveyard.") }
+                    }
                     Section("Update amount") {
                         Button { showWeigh = true } label: { Label("Weigh it on a scale", systemImage: "scalemass") }
                         HStack {
@@ -79,6 +86,7 @@ struct SpoolDetailView: View {
                             var c = s; c.id = UUID(); c.remainingG = c.sizeG; c.amsSlot = nil; c.tagWritten = false; c.createdAt = Date()
                             store.upsert(c); dismiss()
                         }
+                        Button("Retire to graveyard") { store.retire(s.id); dismiss() }
                         Button("Delete spool", role: .destructive) { confirmDelete = true }
                     }
                 }

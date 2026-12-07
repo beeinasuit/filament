@@ -135,3 +135,22 @@ final class SavedViewTests: XCTestCase {
         XCTAssertTrue(snap.savedViews.isEmpty)
     }
 }
+
+final class GraveyardTests: XCTestCase {
+    @MainActor func testRetireAndResurrect() {
+        let store = Store(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("g-\(UUID()).json"))
+        var s = Spool(); s.amsSlot = "A1"; store.add([s])
+        store.retire(s.id)
+        XCTAssertTrue(store.shelf.isEmpty)
+        XCTAssertEqual(store.graveyard.count, 1)
+        XCTAssertNil(store.spool(s.id)?.amsSlot)
+        XCTAssertEqual(store.totalRemainingG, 0)
+        store.resurrect(s.id)
+        XCTAssertEqual(store.shelf.count, 1)
+        XCTAssertTrue(store.graveyard.isEmpty)
+    }
+    func testEpitaphIsStable() {
+        let s = Spool()
+        XCTAssertEqual(GraveyardView.epitaph(for: s), GraveyardView.epitaph(for: s))
+    }
+}

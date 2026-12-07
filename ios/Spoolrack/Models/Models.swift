@@ -64,6 +64,8 @@ struct Spool: Identifiable, Codable, Hashable {
     var createdAt = Date()
     var updatedAt = Date()
     var lastUsedAt: Date? = nil
+    /// Set when the spool is finished and moved to the graveyard.
+    var retiredAt: Date? = nil
 
     var title: String {
         let t = [brand, line].filter { !$0.isEmpty }.joined(separator: " ")

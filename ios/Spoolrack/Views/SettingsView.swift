@@ -51,6 +51,17 @@ struct SettingsView: View {
                     Text("Use NTAG215 or NTAG216 stickers. Open a spool and choose Write NFC tag, then tap the sticker to the spool to open it later. Bambu Lab's built-in RFID tags can't be read by iPhones.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
+                Section {
+                    NavigationLink {
+                        GraveyardView()
+                    } label: {
+                        HStack {
+                            Label("Graveyard", systemImage: "leaf")
+                            Spacer()
+                            Text("\(store.graveyard.count)").foregroundStyle(.secondary)
+                        }
+                    }
+                } footer: { Text("Finished spools rest here. They're out of your stock and your rack.") }
                 Section("Backup") {
                     if let exportURL { ShareLink("Export backup", item: exportURL) }
                     Button("Import backup…") { importing = true }

@@ -24,7 +24,7 @@ struct LogPrintView: View {
                         HStack {
                             Picker("Spool", selection: $l.spoolID) {
                                 Text("Choose…").tag(UUID?.none)
-                                ForEach(RackSort.rainbow.sorted(store.spools)) { s in
+                                ForEach(RackSort.rainbow.sorted(store.shelf)) { s in
                                     Text("\(s.color.isEmpty ? s.title : s.color) · \(s.title)").tag(UUID?.some(s.id))
                                 }
                             }.labelsHidden()

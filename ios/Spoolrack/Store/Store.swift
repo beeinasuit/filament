@@ -47,15 +47,33 @@ final class Store {
     }
 
     // MARK: Queries
+    /// Spools still on the rack (not retired).
+    var shelf: [Spool] { spools.filter { $0.retiredAt == nil } }
+    /// Retired spools, most recently retired first.
+    var graveyard: [Spool] { spools.filter { $0.retiredAt != nil }.sorted { ($0.retiredAt ?? .distantPast) > ($1.retiredAt ?? .distantPast) } }
+    func printedG(_ id: UUID) -> Double { prints.flatMap(\.items).filter { $0.spoolID == id }.reduce(0) { $0 + $1.grams } }
     func spool(_ id: UUID) -> Spool? { spools.first { $0.id == id } }
     func isLow(_ s: Spool) -> Bool { s.remainingG <= settings.lowThresholdG }
-    var totalRemainingG: Double { spools.reduce(0) { $0 + $1.remainingG } }
-    var valueLeft: Double { spools.reduce(0) { $0 + $1.pricePerGram * $1.remainingG } }
-    var lowCount: Int { spools.filter(isLow).count }
-    var brands: [String] { Array(Set(spools.map(\.brand).filter { !$0.isEmpty })).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending } }
+    var totalRemainingG: Double { shelf.reduce(0) { $0 + $1.remainingG } }
+    var valueLeft: Double { shelf.reduce(0) { $0 + $1.pricePerGram * $1.remainingG } }
+    var lowCount: Int { shelf.filter(isLow).count }
+    var brands: [String] { Array(Set(shelf.map(\.brand).filter { !$0.isEmpty })).sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending } }
     /// Color groups that at least one spool belongs to, in rack order.
-    var colorFamilies: [ColorFamily] { Array(Set(spools.map { ColorFamily.of($0) })).sorted { $0.order < $1.order } }
-    var materials: [String] { Array(Set(spools.map(\.material).filter { !$0.isEmpty })).sorted() }
+    var colorFamilies: [ColorFamily] { Array(Set(shelf.map { ColorFamily.of($0) })).sorted { $0.order < $1.order } }
+    var materials: [String] { Array(Set(shelf.map(\.material).filter { !$0.isEmpty })).sorted() }
+
+    // MARK: Graveyard
+    func retire(_ id: UUID) {
+        guard let i = spools.firstIndex(where: { $0.id == id }) else { return }
+        spools[i].retiredAt = Date(); spools[i].amsSlot = nil; spools[i].updatedAt = Date()
+        save()
+    }
+    /// Bring a spool back to the rack, e.g. after refilling it or finding it behind the printer.
+    func resurrect(_ id: UUID) {
+        guard let i = spools.firstIndex(where: { $0.id == id }) else { return }
+        spools[i].retiredAt = nil; spools[i].updatedAt = Date()
+        save()
+    }
 
     // MARK: Spool edits
     func upsert(_ spool: Spool) {
