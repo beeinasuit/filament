@@ -157,7 +157,7 @@ enum SpoolStyle: String, Codable, CaseIterable, Identifiable {
 
 /// How the rack is split into separate racks.
 enum RackGroup: String, Codable, CaseIterable, Identifiable {
-    case single = "Single", color = "Color", brand = "Brand", type = "Type"
+    case single = "Single", color = "Color", type = "Type", brand = "Brand"
     var id: String { rawValue }
 }
 

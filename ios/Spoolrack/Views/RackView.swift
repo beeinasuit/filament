@@ -69,7 +69,8 @@ struct RackView: View {
     var body: some View {
         NavigationStack {
             GeometryReader { geo in
-                let perRow = max(1, Int((geo.size.width - 40) / SpoolSlab.slot))
+                let perRow = SpoolSlab.perRow
+                let slot = ((geo.size.width - 40) / CGFloat(perRow)).rounded(.down)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 26) {
                         StatsHeader()
@@ -84,7 +85,7 @@ struct RackView: View {
                                 VStack(alignment: .leading, spacing: 26) {
                                     if !section.title.isEmpty { RackHeader(section: section, group: store.settings.rackGroup) }
                                     ForEach(rows(section.spools, perRow: perRow)) { row in
-                                        RackRow(spools: row.spools, route: $route)
+                                        RackRow(spools: row.spools, slot: slot, route: $route)
                                     }
                                 }
                             }
@@ -321,6 +322,7 @@ struct RackHeader: View {
 struct RackRow: View {
     @Environment(Store.self) private var store
     let spools: [Spool]
+    let slot: CGFloat
     @Binding var route: Route?
 
     var body: some View {
@@ -329,7 +331,7 @@ struct RackRow: View {
             HStack(alignment: .top, spacing: 0) {
                 ForEach(spools) { s in
                     Button { route = .detail(s.id) } label: {
-                        SpoolSlab(spool: s, low: store.isLow(s), showGrams: store.settings.showGrams)
+                        SpoolSlab(spool: s, low: store.isLow(s), showGrams: store.settings.showGrams, slot: slot)
                     }.buttonStyle(.plain)
                 }
             }

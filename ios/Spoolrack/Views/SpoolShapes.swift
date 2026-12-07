@@ -8,10 +8,13 @@ struct SpoolSlab: View {
     var low = false
     var showGrams = false
 
-    static let width: CGFloat = 35
-    static let gap: CGFloat = 4
+    /// Every rack row holds exactly this many spools; the width of each is derived from the screen.
+    static let perRow = 10
+    static let gap: CGFloat = 2
     static let height: CGFloat = 112
-    static var slot: CGFloat { width + gap }
+    /// Horizontal space one spool occupies, including the gap beside it.
+    var slot: CGFloat = 35
+    private var width: CGFloat { slot - Self.gap }
 
     var body: some View {
         let h = Self.height
@@ -25,40 +28,40 @@ struct SpoolSlab: View {
                 RoundedRectangle(cornerRadius: 4)
                     .fill(style.face.opacity(style == .black ? 0.10 : 0.22))
                     .overlay(RoundedRectangle(cornerRadius: 4).stroke(Color.primary.opacity(0.18), lineWidth: 0.6))
-                    .frame(width: Self.width, height: h)
+                    .frame(width: width, height: h)
                 // hub
                 RoundedRectangle(cornerRadius: 2)
                     .fill(style.hub)
-                    .frame(width: Self.width - 6, height: hubH)
+                    .frame(width: width - 6, height: hubH)
                 // wound filament
                 if spool.remainingG > 0 {
                     RoundedRectangle(cornerRadius: 2)
                         .fill(filamentStyle(spool))
                         .overlay(shading)
-                        .frame(width: Self.width - 6, height: bodyH)
+                        .frame(width: width - 6, height: bodyH)
                 }
                 // flange edges
                 HStack {
                     flange(style, h)
                     Spacer()
                     flange(style, h)
-                }.frame(width: Self.width)
+                }.frame(width: width)
                 if low {
                     Circle().fill(.red).frame(width: 7, height: 7)
                         .overlay(Circle().stroke(.white.opacity(0.8), lineWidth: 1))
                         .offset(y: -h / 2 + 7)
                 }
             }
-            .frame(width: Self.width, height: h)
+            .frame(width: width, height: h)
             if showGrams {
                 Text("\(Int(spool.remainingG.rounded()))")
                     .font(.system(size: 8, weight: .medium, design: .rounded))
                     .foregroundStyle(.secondary)
-                    .frame(width: Self.slot)
+                    .frame(width: slot)
                     .lineLimit(1).minimumScaleFactor(0.6)
             }
         }
-        .frame(width: Self.slot)
+        .frame(width: slot)
         .accessibilityElement()
         .accessibilityLabel("\(spool.color) \(spool.title)")
         .accessibilityValue("\(Int(spool.remainingG)) grams left")
