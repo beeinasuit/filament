@@ -48,7 +48,7 @@ targets:
         UIFileSharingEnabled: false
         LSSupportsOpeningDocumentsInPlace: false
         ITSAppUsesNonExemptEncryption: false
-        NSCameraUsageDescription: Spoolrack scans QR labels on your filament spools.
+        NSCameraUsageDescription: Spoolrack scans QR labels on your filament spools and reads print times and filament weights from photos of your slicer.
         NSLocalNetworkUsageDescription: Spoolrack can sync with a Spoolman server on your network.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true

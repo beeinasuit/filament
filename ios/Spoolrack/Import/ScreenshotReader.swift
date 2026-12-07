@@ -87,18 +87,34 @@ enum ScreenshotReader {
     }
 }
 
-/// A button that lets you pick a slicer screenshot (or any photo) and reports what it reads.
+/// A button that reads a slicer screen: take a photo with the camera, or choose a screenshot / photo you already have.
 struct ScreenshotImportButton: View {
     var onRead: (ScreenshotReading) -> Void
     @State private var item: PhotosPickerItem?
+    @State private var pickingPhoto = false
+    @State private var showingCamera = false
     @State private var status: String?
+
+    private var cameraAvailable: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            PhotosPicker(selection: $item, matching: .images) {
-                Label("Read from a screenshot or photo", systemImage: "text.viewfinder")
+            Menu {
+                if cameraAvailable {
+                    Button { showingCamera = true } label: { Label("Take a photo", systemImage: "camera") }
+                }
+                Button { pickingPhoto = true } label: { Label("Choose a screenshot or photo", systemImage: "photo") }
+            } label: {
+                Label("Read print time and filament from the slicer", systemImage: "text.viewfinder")
             }
             if let status { Text(status).font(.caption).foregroundStyle(.secondary) }
+        }
+        .photosPicker(isPresented: $pickingPhoto, selection: $item, matching: .images)
+        .fullScreenCover(isPresented: $showingCamera) {
+            CameraPicker { image in
+                showingCamera = false
+                if let image { Task { await handle(image) } }
+            }.ignoresSafeArea()
         }
         .onChange(of: item) { _, new in
             guard let new else { return }
@@ -112,6 +128,11 @@ struct ScreenshotImportButton: View {
         guard let data = try? await picked.loadTransferable(type: Data.self), let img = UIImage(data: data) else {
             status = "Couldn't open that image."; return
         }
+        await handle(img)
+    }
+
+    private func handle(_ img: UIImage) async {
+        status = "Reading…"
         guard let r = try? await ScreenshotReader.read(img) else { status = "Couldn't read any text from that image."; return }
         if r.isEmpty { status = "Didn't find a print time or filament weight in that image."; return }
         var found: [String] = []
@@ -120,5 +141,28 @@ struct ScreenshotImportButton: View {
         if !g.isEmpty { found.append(g.count == 1 ? Grams.format(g[0]) : "\(g.count) filament weights") }
         status = "Found " + found.joined(separator: " and ") + ". Check them before saving."
         onRead(r)
+    }
+}
+
+/// The system camera, returning the photo taken (or nil if cancelled).
+struct CameraPicker: UIViewControllerRepresentable {
+    var onFinish: (UIImage?) -> Void
+
+    func makeUIViewController(context: Context) -> UIImagePickerController {
+        let p = UIImagePickerController()
+        p.sourceType = .camera
+        p.delegate = context.coordinator
+        return p
+    }
+    func updateUIViewController(_ vc: UIImagePickerController, context: Context) {}
+    func makeCoordinator() -> Coordinator { Coordinator(onFinish) }
+
+    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+        let onFinish: (UIImage?) -> Void
+        init(_ f: @escaping (UIImage?) -> Void) { onFinish = f }
+        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]) {
+            onFinish(info[.originalImage] as? UIImage)
+        }
+        func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { onFinish(nil) }
     }
 }
