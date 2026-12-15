@@ -28,6 +28,18 @@ final class SpoolrackTests: XCTestCase {
         XCTAssertEqual(sorted.map(\.hex), ["#d93a3a", "#2f6fe0", "#1b1b1d"])
     }
 
+    func testPrintTimerStopsAtEstimate() {
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        var p = ActivePrint(); p.startedAt = start; p.estimatedSeconds = 3600
+        XCTAssertEqual(p.elapsed(at: start.addingTimeInterval(600)), 600)
+        XCTAssertFalse(p.isDone(at: start.addingTimeInterval(3599)))
+        XCTAssertTrue(p.isDone(at: start.addingTimeInterval(3600)))
+        XCTAssertEqual(p.elapsed(at: start.addingTimeInterval(9000)), 3600)
+        p.estimatedSeconds = nil   // no estimate: keeps counting, never done
+        XCTAssertEqual(p.elapsed(at: start.addingTimeInterval(9000)), 9000)
+        XCTAssertFalse(p.isDone(at: start.addingTimeInterval(9000)))
+    }
+
     @MainActor func testLogUsageAndUndo() {
         let store = Store(fileURL: FileManager.default.temporaryDirectory.appendingPathComponent("t-\(UUID()).json"))
         var s = Spool(); s.price = 20; store.add([s])

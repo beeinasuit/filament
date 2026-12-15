@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The mascot: a hamster in a filament spool. Runs while a print is running.
 struct HamsterWheel: View {
-    enum Mood { case running, sleeping, tired }
+    enum Mood { case running, sleeping, happy }
     var mood: Mood = .running
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -15,7 +15,7 @@ struct HamsterWheel: View {
         switch mood {
         case .running: running
         case .sleeping: Image("HamsterSleep").resizable().scaledToFit().accessibilityLabel("Sleeping hamster")
-        case .tired: Image("HamsterTired").resizable().scaledToFit().accessibilityLabel("Tired hamster")
+        case .happy: Image("HamsterHappy").resizable().scaledToFit().accessibilityLabel("Happy hamster")
         }
     }
 
@@ -49,14 +49,15 @@ struct PrintBanner: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
-            let elapsed = max(0, Int(ctx.date.timeIntervalSince(active.startedAt)))
+            let elapsed = active.elapsed(at: ctx.date)
+            let done = active.isDone(at: ctx.date)
             HStack(spacing: 14) {
-                HamsterWheel().frame(width: 100, height: 100)
+                HamsterWheel(mood: done ? .happy : .running).frame(width: 100, height: 100)
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(active.name.isEmpty ? "Printing…" : active.name).font(.headline).lineLimit(1)
+                    Text(active.name.isEmpty ? (done ? "Print done" : "Printing…") : active.name).font(.headline).lineLimit(1)
                     if let est = active.estimatedSeconds, est > 0 {
                         ProgressView(value: min(1, Double(elapsed) / Double(est)))
-                        Text("\(PrintTime.string(elapsed)) of \(PrintTime.string(est))\(elapsed > est ? " · running over" : "")")
+                        Text(done ? "Done · \(PrintTime.string(est))" : "\(PrintTime.string(elapsed)) of \(PrintTime.string(est))")
                             .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     } else {
                         Text(PrintTime.string(elapsed)).font(.caption.monospacedDigit()).foregroundStyle(.secondary)

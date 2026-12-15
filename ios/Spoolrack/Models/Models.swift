@@ -141,6 +141,17 @@ struct ActivePrint: Codable, Hashable {
     var startedAt = Date()
     var estimatedSeconds: Int?
     var items: [ActiveItem] = []
+
+    /// When the slicer's estimate runs out. nil when there's no estimate.
+    var endsAt: Date? { estimatedSeconds.flatMap { $0 > 0 ? startedAt.addingTimeInterval(TimeInterval($0)) : nil } }
+    /// The timer stops once the estimated print time is up.
+    func isDone(at now: Date = Date()) -> Bool { endsAt.map { now >= $0 } ?? false }
+    /// Seconds on the timer: time since start, stopped at the estimate.
+    func elapsed(at now: Date = Date()) -> Int {
+        let s = max(0, Int(now.timeIntervalSince(startedAt)))
+        guard let est = estimatedSeconds, est > 0 else { return s }
+        return min(s, est)
+    }
 }
 
 enum PrintTime {

@@ -357,13 +357,14 @@ struct StatsHeader: View {
     @Environment(Store.self) private var store
     @Binding var route: Route?
 
-    private var mood: HamsterWheel.Mood {
-        store.activePrint != nil ? .running : (store.lowCount > 0 ? .tired : .sleeping)
-    }
     var body: some View {
         HStack(spacing: 10) {
             Button { if store.activePrint == nil { route = .startPrint } } label: {
-                HamsterWheel(mood: mood).frame(width: 56, height: 56)
+                // Runs while a print is running; once its time is up (or when idle) it sits there smiling.
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    let running = store.activePrint.map { !$0.isDone(at: ctx.date) } ?? false
+                    HamsterWheel(mood: running ? .running : .happy).frame(width: 56, height: 56)
+                }
             }
             .buttonStyle(.plain)
             .accessibilityLabel(store.activePrint == nil ? "Start a print" : "Print running")

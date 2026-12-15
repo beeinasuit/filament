@@ -17,7 +17,7 @@ struct LogPrintView: View {
         if !a.items.isEmpty {
             _lines = State(initialValue: a.items.map { FilamentLine(spoolID: $0.spoolID, grams: FilamentLine.fromAmount($0.grams)) })
         }
-        _minutes = State(initialValue: String(max(1, Int((Date().timeIntervalSince(a.startedAt) / 60).rounded()))))
+        _minutes = State(initialValue: String(max(1, Int((Double(a.elapsed()) / 60).rounded()))))
     }
 
     private var parsed: [(UUID, Double)] { FilamentLine.parsed(lines) }
@@ -39,7 +39,7 @@ struct LogPrintView: View {
                         Spacer()
                         TextField("optional", text: $minutes).keyboardType(.numberPad).multilineTextAlignment(.trailing).frame(width: 90)
                     }
-                } footer: { Text(active == nil ? "Saved with the print in your history." : "Time since you started the print. Adjust it if you forgot to tap Finish.") }
+                } footer: { Text(active == nil ? "Saved with the print in your history." : "Time since you started the print, up to the slicer's estimate. Adjust it if the print ran longer or shorter.") }
                 FilamentLinesSection(lines: $lines)
             }
             .navigationTitle(active == nil ? "Log a finished print" : "Finish print").navigationBarTitleDisplayMode(.inline)
