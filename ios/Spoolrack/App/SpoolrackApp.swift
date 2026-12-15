@@ -23,7 +23,11 @@ struct SpoolrackApp: App {
         }
         .onChange(of: scenePhase) { _, phase in
             // Pick up changes made elsewhere (a printer deducting filament in Spoolman, another device).
-            if phase == .active { store.scheduleSpoolmanSync() }
+            if phase == .active {
+                store.scheduleSpoolmanSync()
+                store.updateWidgets()
+                PrintLiveActivity.sync(store.activePrint)
+            }
         }
     }
 }

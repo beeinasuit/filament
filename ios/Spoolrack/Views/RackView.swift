@@ -159,6 +159,10 @@ struct RackView: View {
             } message: { Text(alertMessage ?? "") }
             .onOpenURL { url in
                 if url.isFileURL { openFile(url) }
+                else if url.scheme == "spoolrack", url.host == "print" {
+                    // Tapped the widget or Live Activity: offer to log the print once its time is up.
+                    if let a = store.activePrint, a.isDone() { route = .finishPrint }
+                }
                 else { open(code: url.absoluteString) }
             }
         }

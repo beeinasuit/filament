@@ -8,7 +8,7 @@ settings:
   base:
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "8"
+    CURRENT_PROJECT_VERSION: "9"
     DEVELOPMENT_TEAM: X9LZQ6P26Q
     CODE_SIGN_STYLE: Automatic
 packages:
@@ -21,8 +21,10 @@ targets:
     platform: iOS
     sources:
       - path: Spoolrack
+      - path: Shared
     dependencies:
       - package: ZIPFoundation
+      - target: SpoolrackWidget
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.beeinasuit.spoolrack
@@ -48,6 +50,7 @@ targets:
         UIFileSharingEnabled: false
         LSSupportsOpeningDocumentsInPlace: false
         ITSAppUsesNonExemptEncryption: false
+        NSSupportsLiveActivities: true
         NSCameraUsageDescription: Spoolrack scans QR labels on your filament spools and reads print times and filament weights from photos of your slicer.
         NSLocalNetworkUsageDescription: Spoolrack can sync with a Spoolman server on your network.
         NSAppTransportSecurity:
@@ -69,6 +72,26 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes: [com.beeinasuit.spoolrack.3mf, com.beeinasuit.spoolrack.gcode]
+  SpoolrackWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: SpoolrackWidget
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.beeinasuit.spoolrack.widget
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGN_ENTITLEMENTS: SpoolrackWidget/SpoolrackWidget.entitlements
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Spoolrack
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        SKIP_INSTALL: YES
+    info:
+      path: SpoolrackWidget/Info.plist
+      properties:
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
   SpoolrackTests:
     type: bundle.unit-test
     platform: iOS

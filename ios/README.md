@@ -18,6 +18,11 @@ Set your team in the target's Signing settings. NFC needs a paid developer accou
 
 Regenerate the icons with `python3 tools/make_icon.py <white|black|cardboard> <out.png>` (needs Pillow and numpy).
 
+## Widgets
+- **Live Activity.** Start a print and it shows on the Lock Screen and in the Dynamic Island: the hamster running in its spool, the job name, a progress bar and the time left. When the estimated time is up it switches to *Done*. Finish or Cancel in the app removes it. iOS ends a Live Activity after 8 hours, so very long prints drop off the Lock Screen before they're done (the notification still goes off).
+- **Home Screen widget** (small and medium, called *Print status*). The running print with a live progress bar, or, when nothing is printing, the smiling hamster with your spool count, kilos left and low spools. Tap it to open the app; once a print is done that opens *Finish print*.
+- The app and the widget share data through the App Group `group.com.beeinasuit.spoolrack`. With automatic signing Xcode registers it; if signing complains, add the *App Groups* capability with that group to both the Spoolrack and SpoolrackWidget targets.
+
 ## NFC notes
 - Use NTAG215/216 stickers (504/888 bytes). Our two-record message is about 150 bytes.
 - Bambu Lab's built-in RFID tags are Mifare Classic, which iOS can't read or write. Prusa's OpenPrintTag uses ISO 15693 and isn't supported yet.

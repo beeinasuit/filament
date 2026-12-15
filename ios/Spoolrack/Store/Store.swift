@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import WidgetKit
 
 @MainActor @Observable
 final class Store {
@@ -43,9 +44,15 @@ final class Store {
         activePrint = started
         persistActivePrint()
         PrintAlarm.schedule(for: started)
+        PrintLiveActivity.start(started)
+        updateWidgets()
     }
     /// Ends the running print without logging it (either after logging, or cancelled).
-    func endPrint() { activePrint = nil; persistActivePrint(); PrintAlarm.cancel() }
+    func endPrint() {
+        activePrint = nil; persistActivePrint(); PrintAlarm.cancel()
+        PrintLiveActivity.end()
+        updateWidgets()
+    }
     private func persistActivePrint() {
         if let a = activePrint, let d = try? Self.encoder.encode(a) { UserDefaults.standard.set(d, forKey: Self.activePrintKey) }
         else { UserDefaults.standard.removeObject(forKey: Self.activePrintKey) }
@@ -113,6 +120,14 @@ final class Store {
     private func writeLocal() {
         guard let data = try? Self.encoder.encode(snapshot) else { return }
         try? data.write(to: fileURL, options: .atomic)
+        updateWidgets()
+    }
+
+    /// Hands the running print and rack totals to the Home Screen widget, and refreshes it if anything changed.
+    func updateWidgets() {
+        let p = activePrint.map { WidgetSnapshot.Print(name: $0.name, startedAt: $0.startedAt, endsAt: $0.endsAt) }
+        let snap = WidgetSnapshot(print: p, spoolCount: shelf.count, lowCount: lowCount, kgLeft: totalRemainingG / 1000)
+        if snap.save() { WidgetCenter.shared.reloadAllTimelines() }
     }
     var snapshot: Snapshot {
         var s = Snapshot(settings: settings)
