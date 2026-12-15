@@ -1,9 +1,12 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct SpoolrackApp: App {
     @State private var store = Store()
     @Environment(\.scenePhase) private var scenePhase
+
+    init() { UNUserNotificationCenter.current().delegate = NotificationDelegate.shared }
 
     var body: some Scene {
         WindowGroup {

@@ -39,11 +39,13 @@ final class Store {
 
     // MARK: Running print
     func startPrint(name: String, estimatedSeconds: Int?, items: [ActiveItem] = []) {
-        activePrint = ActivePrint(name: name.trimmingCharacters(in: .whitespaces), estimatedSeconds: estimatedSeconds, items: items)
+        let started = ActivePrint(name: name.trimmingCharacters(in: .whitespaces), estimatedSeconds: estimatedSeconds, items: items)
+        activePrint = started
         persistActivePrint()
+        PrintAlarm.schedule(for: started)
     }
     /// Ends the running print without logging it (either after logging, or cancelled).
-    func endPrint() { activePrint = nil; persistActivePrint() }
+    func endPrint() { activePrint = nil; persistActivePrint(); PrintAlarm.cancel() }
     private func persistActivePrint() {
         if let a = activePrint, let d = try? Self.encoder.encode(a) { UserDefaults.standard.set(d, forKey: Self.activePrintKey) }
         else { UserDefaults.standard.removeObject(forKey: Self.activePrintKey) }
